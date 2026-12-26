@@ -1,23 +1,22 @@
 ---
 name: reapmd
 description: >-
-  Change PDF files to Markdown for LLM data input offline.
-  When the user wants offline PDF-to-Markdown output, use this skill.
+  Convert PDF files to clean, LLM-ready Markdown 100% offline, with tables,
+  LaTeX equations, figures, OCR, and automatic boilerplate removal.
+  Use when the user wants offline PDF-to-Markdown conversion or local PDF
+  extraction for LLM input.
 ---
 
 # reapmd Offline PDF-to-Markdown Tool
 
 Use this tool to change PDF files into clean Markdown for LLM input. Operate all steps locally on macOS, Linux, or Windows without internet access.
 
-## Workspace Folders (Development Only)
+## Project Folders
 
-The `./input` and `./output` folders are only for development and tests in this skill repository. When you use this tool in a different project, output files stay in the input PDF directory. Use `--output` to select a different folder.
+By default, output Markdown files and `<stem>_assets/` folders stay in the same directory as each input PDF. Use `--output` to select a different folder.
 
-- `./input`: Development source PDF files.
-- `./output`: Development output Markdown files and asset folders.
 - `./scripts`: Tool, setup, install, and release scripts.
 - `./references`: Deployment instructions and offline license texts.
-- `./release`: Portable source-only release archives.
 
 ## Procedure
 
@@ -48,7 +47,7 @@ python3 scripts/reapmd.py export --input /path/to/example.pdf
 Set `--output` to keep output files in a different directory:
 
 ```bash
-python3 scripts/reapmd.py export --input ./input --output ./output
+python3 scripts/reapmd.py export --input /path/to/docs --output /path/to/markdown
 ```
 
 Use `--dry-run` to show planned files without disk writes. Use `--force` to change unchanged files again. Use `--device auto` for GPU acceleration (CUDA, MPS, or CPU fallback).

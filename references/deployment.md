@@ -23,7 +23,7 @@ One worker uses 1.2 GB to 2.5 GB of RAM. For PDFs of 32 pages or more with defau
 
 ## Online Machine Setup (One-Time Preparation)
 
-1. Decompress the release archive from `./release/reapmd-v1.2.0.zip`.
+1. Clone the Git repository or decompress the `reapmd-v1.2.0.zip` release archive.
 2. Open a terminal in the target folder.
 3. Operate the setup script to install `docling-slim` dependencies and cache offline models:
 
@@ -51,7 +51,7 @@ When you supply `reapmd` or its dependencies, follow the correct scope.
 
 ### Scope A — Source-Only Supply (Recommended Externally)
 
-1. Supply only the Git repository or `./release/reapmd-v1.2.0.zip`.
+1. Supply only the Git repository or the `reapmd-v1.2.0.zip` release archive.
 2. Tell external recipients to install Python dependencies from PyPI and download model weights with `scripts/setup.py --prefetch-models`.
 
 Source-only supply prevents third-party binary supply and LGPL related-source obligations.
@@ -63,16 +63,16 @@ Use this procedure for offline machines in the same legal entity or for personal
 1. On a machine with cached models, export a clean model bundle (removes non-free fonts automatically and adds `models/LICENSES/`):
 
 ```bash
-python3 scripts/setup.py --skip-install --export-models ./release/reapmd-models.tar.gz
+python3 scripts/setup.py --skip-install --export-models /path/to/reapmd-models.tar.gz
 ```
 
-2. Copy `./release/reapmd-v1.2.0.zip`, `./release/reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
+2. Copy `reapmd-v1.2.0.zip`, `reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
 3. Decompress `reapmd-v1.2.0.zip` on the target machine.
 4. Install Python dependencies from the local wheel cache into `.venv`.
 5. Import the clean offline model bundle:
 
 ```bash
-python3 scripts/setup.py --skip-install --import-models ./release/reapmd-models.tar.gz
+python3 scripts/setup.py --skip-install --import-models /path/to/reapmd-models.tar.gz
 ```
 
 6. Make sure that offline mode and model compliance are prepared:
@@ -88,10 +88,10 @@ When you supply prebuilt Python wheel caches to external third parties offline, 
 1. Export the license and notice bundle from the correct Python runtime:
 
 ```bash
-python3 scripts/setup.py --skip-install --export-licenses ./release/third-party-licenses
+python3 scripts/setup.py --skip-install --export-licenses /path/to/third-party-licenses
 ```
 
-2. Include `./release/third-party-licenses` with the wheel cache. It contains 9 full license texts (`Apache-2.0`, `CDLA-Permissive-2.0`, `LGPL-2.1`, `GPL-2.0`, `LGPL-3.0`, `GPL-3.0`, `GCC-exception-3.1`, `MPL-2.0`, `FTL`), upstream package notices, and `WHEEL_COMPLIANCE_MANIFEST.md`.
+2. Include the exported `third-party-licenses` folder with the wheel cache. It contains 9 full license texts (`Apache-2.0`, `CDLA-Permissive-2.0`, `LGPL-2.1`, `GPL-2.0`, `LGPL-3.0`, `GPL-3.0`, `GCC-exception-3.1`, `MPL-2.0`, `FTL`), upstream package notices, and `WHEEL_COMPLIANCE_MANIFEST.md`.
 3. Supply related source archives on the same storage media (or a binding 3-year written offer) for all LGPL components (`FFmpeg-LGPL`, `GEOS`, `libquadmath`, `setuptools/_vendor/autocommand`, and `lxml`/`libiconv`). Third-party URLs alone do not satisfy offline LGPL source supply.
 
 Also complete these technical checks:
@@ -108,4 +108,4 @@ Operate the release script from the repository root:
 python3 scripts/package_release.py
 ```
 
-The script checks `LICENSE`, `NOTICE` (with the `Required Notice:` line), and `references/licenses/`. It writes `./release/reapmd-v1.2.0.zip` without `./input/`, `./output/`, or confidential files.
+The script checks `LICENSE`, `NOTICE` (with the `Required Notice:` line), and `references/licenses/`. It writes a clean `reapmd-v1.2.0.zip` archive in the local release output directory.

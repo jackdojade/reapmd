@@ -1,5 +1,7 @@
 # reapmd
 
+> Turn heavy PDFs into crisp, LLM-ready Markdown — completely offline.
+
 `reapmd` is an offline PDF-to-Markdown tool for LLM data input. It operates locally on macOS, Linux, and Windows without internet access.
 
 ## Key Features
@@ -33,11 +35,8 @@ The default `--workers 0` alternative selects the worker count automatically fro
 
 ### Folders
 
-- `input/`: Development source PDF files only (not included in Git).
-- `output/`: Development output Markdown files and asset folders only (not included in Git).
 - `scripts/`: Converter (`converter.py`), CLI (`reapmd.py`), runtime discovery (`runtime.py`), setup (`setup.py`), release packager (`package_release.py`), and installer (`install.py`).
 - `references/`: Deployment guide ([Deployment Instructions](./references/deployment.md)) and offline license texts (`references/licenses/`).
-- `release/`: Portable source-only release archives (not included in Git).
 
 ## Quick Start
 
@@ -68,18 +67,6 @@ python3 scripts/install.py
 
 For air-gapped machines and wheel supply rules, read [Deployment Instructions](./references/deployment.md).
 
-## Open-Source Alternatives and License Compatibility
-
-PolyForm Noncommercial License 1.0.0 restricts commercial use. Strong copyleft licenses (GPL-3.0 and AGPL-3.0) forbid more commercial restrictions and do not agree with this license. Permissive and file-level weak-copyleft licenses are compatible when initial notices stay included.
-
-| Solution | License | Compatible with PolyForm NC 1.0.0 | Technical Notes |
-| :--- | :--- | :--- | :--- |
-| **Docling** (`docling-slim`) | MIT / Apache-2.0 / BSD | Yes | Accurate layout, accurate tables, LaTeX equations, offline OCR, and CPU or GPU function. |
-| **MarkItDown** | MIT | Yes | Fast text output, but no OCR, no equations, and weak table layout. |
-| **MinerU** | GPL-3.0 | No (copyleft mismatch) | Strong math output, but GPL-3.0 does not agree with PolyForm NC 1.0.0. |
-| **Marker** | GPL-3.0 + RAIL-M | No (copyleft mismatch) | Fast GPU output, but GPL-3.0 does not agree with PolyForm NC 1.0.0. |
-| **PyMuPDF4LLM** | AGPL-3.0 | No (copyleft mismatch) | Fast digital PDF text output, but AGPL-3.0 does not agree with PolyForm NC 1.0.0. |
-
 ## License and Third-Party Attributions
 
 Copyright 2026 Viktar Hryhoryeu. Read [NOTICE](./NOTICE) for the full copyright notice and license boundary statement.
@@ -93,4 +80,4 @@ Key third-party components (complete list in [NOTICE](./NOTICE)):
 - **Permissive packages**: `docling-slim`, `docling-core`, `docling-parse`, and `docling-ibm-models` (MIT), `pypdfium2` (Apache-2.0 / BSD-3-Clause), `Pillow` (MIT-CMU), `RapidOCR` (Apache-2.0), `PyTorch` (BSD-3-Clause with multi-license bundled dependencies), `Transformers` (Apache-2.0), `NumPy` (BSD-3-Clause with `GCC-exception-3.1`), and Windows `pywin32` (PSF-2.0).
 - **Weak-copyleft packages (file-level)**: `certifi` (MPL-2.0) and `tqdm` (MIT and MPL-2.0).
 - **Weak-copyleft native or vendored libraries**: `opencv-python-headless` (FFmpeg LGPL-2.1+), `shapely` (GEOS LGPL-2.1), `scipy` (`libquadmath` LGPL-2.1+ and `GCC-exception-3.1`), `lxml` (static `libiconv` LGPL-2.1 and two unlicensed `isoschematron` XSL files in official wheels), and `setuptools` (`autocommand` LGPL-3.0 and `validate-pyproject` MPL-2.0).
-- **Offline ML models**: `docling-layout-heron` (Apache-2.0), `docling-models` / TableFormer (CDLA-Permissive-2.0), `CodeFormulaV2` (CDLA-Permissive-2.0), `DocumentFigureClassifier-v2.0` (Apache-2.0), and `RapidOCR` / `PaddleOCR` weights (Apache-2.0). Proprietary third-party fonts (`FZYTK.TTF`) are not included and are removed.
+- **Offline ML models**: `docling-layout-heron` (Apache-2.0), `docling-models` / TableFormer (CDLA-Permissive-2.0), `CodeFormulaV2` (CDLA-Permissive-2.0), `DocumentFigureClassifier-v2.0` (Apache-2.0), and `RapidOCR` / `PaddleOCR` weights (Apache-2.0). Proprietary third-party fonts are not included.

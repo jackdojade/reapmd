@@ -1,4 +1,4 @@
 # Required Notice: Copyright 2026 Viktar Hryhoryeu
-"""reapmd — Offline, LLM-optimized PDF-to-Markdown converter."""
+"""reapmd — Turn heavy PDFs into crisp, LLM-ready Markdown — completely offline."""
 
 __version__ = "1.2.0"

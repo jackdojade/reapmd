@@ -271,7 +271,7 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reapmd",
-        description="Offline, LLM-optimized PDF-to-Markdown converter.",
+        description="Offline PDF-to-Markdown tool for LLMs with table, LaTeX equation, and figure preservation and automatic boilerplate removal.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
