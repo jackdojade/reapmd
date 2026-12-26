@@ -8,6 +8,21 @@ Deploy `reapmd` on macOS, Linux, or Windows for offline PDF-to-Markdown output.
 - 4 GB of free disk space for Python packages and local Docling models.
 - 8 GB of RAM minimum (16 GB recommended for parallel workers).
 
+## Worker and Memory Sizing
+
+Keep `--workers 0` (auto) for usual operation. Auto selection calculates the worker count from the device, system RAM, VRAM, and page count.
+
+| System Profile | Auto Workers | Reason |
+| :--- | :--- | :--- |
+| 8 GB RAM (any device) | 1 | Prevents memory disk-paging and redundant model load time. |
+| Small workload (16 pages or fewer) | 1 | More worker startup costs more time than it saves. |
+| 16 GB+ RAM, single GPU (MPS or one CUDA GPU) | 2 maximum | Overlaps CPU and GPU steps without GPU queue contention. |
+| 32 GB+ RAM, CPU-only (`--device cpu`, 16+ cores) | 4 maximum | Scales across CPU cores when RAM permits. |
+
+One worker uses 1.2 GB to 2.5 GB of RAM. On a single GPU, 3 or more workers cause contention and increase total conversion time.
+
+Large PDFs (32 pages or more with the default `--chunk-size 24`) divide into balanced chunks across active workers. A single large PDF can use parallel workers.
+
 ## Online Machine Setup (One-Time Preparation)
 
 1. Decompress the release archive from `./release/reapmd-v1.1.0.zip`.

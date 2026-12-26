@@ -283,7 +283,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--chunk-size", type=int, default=24, help="Max pages per Docling convert() call (default: 24)")
         p.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto", help="Compute device (default: auto)")
         p.add_argument("--batch-size", type=int, default=16, help="Layout/table/OCR/classifier batch size (default: 16)")
-        p.add_argument("--workers", type=int, default=0, help="Parallel worker processes (0 = auto)")
+        p.add_argument("--workers", type=int, default=0, help="Parallel worker processes (0 = auto by device, RAM, and workload)")
         p.add_argument("--force", action="store_true", help="Reconvert even when input SHA-256 is unchanged")
         p.add_argument("--dry-run", action="store_true", help="List planned conversions without writing files")
         p.add_argument("--report-json", type=str, default=None, help="Optional path to save JSON metrics report")

@@ -24,7 +24,7 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -1495,9 +1495,9 @@ def _convert_single_pdf(
             md_parts: list[str] = []
             all_pics: list[dict[str, Any] | None] = []
             total_bp_omitted = 0
-            total_chunks = (n_pages + chunk_size - 1) // chunk_size
-            for c_idx, start_p in enumerate(range(1, n_pages + 1, chunk_size), start=1):
-                end_p = min(n_pages, start_p + chunk_size - 1)
+            chunks = _plan_balanced_chunks(n_pages, chunk_size)
+            total_chunks = len(chunks)
+            for c_idx, (start_p, end_p) in enumerate(chunks, start=1):
                 tc = time.time()
                 res = active_conv.convert(str(pdf_path), page_range=(start_p, end_p))
                 md_parts.append(res.document.export_to_markdown(page_break_placeholder=f"\n\n{PAGE_TOKEN}\n\n"))
@@ -1604,12 +1604,278 @@ def _convert_single_pdf_task(args_tuple: tuple[str, str, int, int, str, bool, st
     )
 
 
-def _resolve_worker_count(requested: int, num_jobs: int) -> int:
+def _get_total_ram_gb() -> float | None:
+    """Return total physical system RAM in GiB across macOS, Linux, and Windows."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class _MemoryStatusEx(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            stat = _MemoryStatusEx()
+            stat.dwLength = ctypes.sizeof(_MemoryStatusEx)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+                return stat.ullTotalPhys / (1024.0**3)
+            return None
+        if hasattr(os, "sysconf"):
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            phys_pages = os.sysconf("SC_PHYS_PAGES")
+            if isinstance(page_size, int) and isinstance(phys_pages, int) and page_size > 0 and phys_pages > 0:
+                return (page_size * phys_pages) / (1024.0**3)
+    except Exception:
+        return None
+    return None
+
+
+def _is_single_gpu_device(device: str) -> bool:
+    """Return True when conversion shares one physical GPU (MPS or single CUDA)."""
+    try:
+        run_dev = _resolve_torch_device(device)
+        if run_dev == "mps":
+            return True
+        if run_dev == "cuda":
+            import torch
+
+            return int(torch.cuda.device_count()) <= 1
+        return False
+    except Exception:
+        return False
+
+
+def _get_cuda_vram_gb(device: str) -> float | None:
+    """Return VRAM in GiB for CUDA device 0, or None when unavailable/not CUDA."""
+    try:
+        if _resolve_torch_device(device) != "cuda":
+            return None
+        import torch
+
+        props = torch.cuda.get_device_properties(0)
+        return float(props.total_memory) / (1024.0**3)
+    except Exception:
+        return None
+
+
+def _fast_page_count(pdf_path: Path) -> int:
+    """Return page count quickly via pypdfium2 without full layout parsing."""
+    doc = None
+    try:
+        doc = pdfium.PdfDocument(str(pdf_path))
+        return len(doc)
+    except Exception:
+        return 0
+    finally:
+        if doc is not None:
+            doc.close()
+
+
+def _plan_balanced_chunks(n_pages: int, chunk_size: int) -> list[tuple[int, int]]:
+    """Split 1..n_pages into balanced contiguous inclusive (start_p, end_p) ranges."""
+    if n_pages <= 0:
+        return []
+    cs = max(1, int(chunk_size))
+    if n_pages <= cs:
+        return [(1, n_pages)]
+    num_chunks = (n_pages + cs - 1) // cs
+    base, rem = divmod(n_pages, num_chunks)
+    ranges: list[tuple[int, int]] = []
+    start_p = 1
+    for i in range(num_chunks):
+        span = base + (1 if i < rem else 0)
+        end_p = start_p + span - 1
+        ranges.append((start_p, end_p))
+        start_p = end_p + 1
+    return ranges
+
+
+def _convert_pdf_chunk_task(
+    args_tuple: tuple[str, int, int, bool, int, str, str],
+) -> dict[str, Any]:
+    """Convert one PDF page range inside a worker process and compress surviving images in RAM."""
+    pdf_str, start_p, end_p, use_ocr, dpi, image_format, chunk_label = args_tuple
+    pdf_path = Path(pdf_str)
+    t0 = time.time()
+    try:
+        conv = _get_worker_converter(use_ocr)
+        fig_cls = _get_worker_figure_classifier()
+        cls_batch_size = int(_WORKER_STATE.get("batch_size", 16))
+        res = conv.convert(pdf_str, page_range=(start_p, end_p))
+        raw_md = res.document.export_to_markdown(page_break_placeholder=f"\n\n{PAGE_TOKEN}\n\n")
+        chunk_pics, chunk_bp = _extract_pictures_in_memory(
+            res.document,
+            pdf_path,
+            dpi=dpi,
+            image_format=image_format,
+            classifier=fig_cls,
+            batch_size=cls_batch_size,
+        )
+        del res
+
+        chunk_image_bytes: dict[str, bytes] = {}
+        for item in chunk_pics:
+            if item is None:
+                continue
+            h = item["hash"]
+            pil_img = item.pop("pil_img", None)
+            if pil_img is not None and h not in chunk_image_bytes:
+                chunk_image_bytes[h] = _encode_image_bytes(pil_img, image_format=image_format, dpi=dpi)
+            item["pil_img"] = None
+
+        gc.collect()
+        dt = round(time.time() - t0, 2)
+        _log(f"{chunk_label} {pdf_path.name} (p.{start_p}-{end_p}) in {dt:.1f}s")
+        return {
+            "ok": True,
+            "raw_md": raw_md,
+            "pics": chunk_pics,
+            "image_bytes": chunk_image_bytes,
+            "cls_bp_omitted": chunk_bp,
+            "seconds": dt,
+        }
+    except Exception as exc:
+        dt = round(time.time() - t0, 2)
+        _log(f"{chunk_label} FAILED {pdf_path.name} (p.{start_p}-{end_p}): {exc}")
+        return {
+            "ok": False,
+            "error": str(exc),
+            "seconds": dt,
+        }
+
+
+def _resolve_worker_count(
+    requested: int,
+    num_units: int,
+    total_pages: int = 0,
+    device: str = "auto",
+    total_ram_gb: float | None = None,
+    single_gpu: bool | None = None,
+    cores: int | None = None,
+    cuda_vram_gb: float | None = None,
+) -> int:
+    if num_units <= 1:
+        return 1
     if requested > 0:
-        return max(1, min(requested, num_jobs))
-    cores = os.cpu_count() or 4
-    auto = min(2, max(1, cores // 4)) if cores <= 12 else min(3, cores // 4)
-    return max(1, min(auto, num_jobs))
+        return max(1, min(requested, num_units))
+    if total_pages > 0 and total_pages <= 16:
+        return 1
+
+    eff_cores = cores if cores is not None else (os.cpu_count() or 4)
+    eff_ram = total_ram_gb if total_ram_gb is not None else _get_total_ram_gb()
+    eff_single_gpu = single_gpu if single_gpu is not None else _is_single_gpu_device(device)
+    eff_vram = cuda_vram_gb if cuda_vram_gb is not None else _get_cuda_vram_gb(device)
+
+    if eff_ram is None:
+        ram_cap = 2
+    elif eff_ram < 12.0:
+        ram_cap = 1
+    elif eff_ram <= 20.0:
+        ram_cap = 2
+    else:
+        ram_cap = max(2, int((eff_ram - 2.0) // 4.0))
+
+    vram_cap = 1 if (eff_vram is not None and eff_vram < 6.0) else 4
+    cores_cap = max(1, eff_cores // 4)
+    device_cap = 2 if eff_single_gpu else min(4, cores_cap)
+    auto = min(cores_cap, ram_cap, vram_cap, device_cap)
+    return max(1, min(auto, num_units))
+
+
+def _finalize_chunked_pdf(
+    state: dict[str, Any],
+    raw_md: str,
+    all_pics: list[dict[str, Any] | None],
+    all_image_bytes: dict[str, bytes],
+    cls_bp_omitted: int,
+    final_ocr_used: bool,
+    dpi: int,
+    image_format: str,
+) -> dict[str, Any]:
+    """Assemble cross-page chunks, filter boilerplate, write changed files, and return metrics."""
+    pdf_path: Path = state["pdf_path"]
+    out_md: Path = state["out_md"]
+    n_pages: int = state["n_pages"]
+    source_sha256: str = state["source_sha256"]
+    repeatable_hf: set[str] = state["repeatable_hf"]
+    prefix: str = state["prefix"]
+    t0: float = state["t0"]
+    stats = DiskWriteStats()
+
+    try:
+        for item in all_pics:
+            if item is not None:
+                img_bytes = all_image_bytes.get(item["hash"])
+                if img_bytes is not None:
+                    item["bytes"] = img_bytes
+
+        bp_section_indices = _find_boilerplate_section_image_indices(raw_md)
+        assets_dir = out_md.parent / f"{out_md.stem}_assets"
+        pic_links, _, logos_omitted, post_bp_omitted = _materialize_pictures(
+            all_pics,
+            assets_dir,
+            n_pages,
+            dpi=dpi,
+            image_format=image_format,
+            stats=stats,
+            boilerplate_section_indices=bp_section_indices,
+        )
+        total_boilerplate_omitted = cls_bp_omitted + post_bp_omitted
+
+        final_md, metrics = format_llm_markdown(
+            raw_md=raw_md,
+            pdf_path=pdf_path,
+            source_sha256=source_sha256,
+            picture_links=pic_links,
+            repeatable_hf=repeatable_hf,
+            ocr_used=final_ocr_used,
+            dpi=dpi,
+            image_format=image_format,
+            boilerplate_images_omitted=total_boilerplate_omitted,
+        )
+
+        _write_bytes_if_changed(out_md, final_md.encode("utf-8"), stats)
+        dt = round(time.time() - t0, 2)
+        _log(
+            f"{prefix}Finished {pdf_path.name} in {dt}s "
+            f"({metrics['pages']}p, {metrics['tables']} tbl, {metrics['formulas']} eq, "
+            f"{metrics['figures']} fig, {metrics['header_footer_lines_removed']} hf, "
+            f"{total_boilerplate_omitted} bp_img, {stats.bytes_written / 1024:.1f} KB written)"
+        )
+        return {
+            "pdf": str(pdf_path),
+            "md": str(out_md),
+            "ok": True,
+            "skipped": False,
+            "seconds": dt,
+            "ocr_used": final_ocr_used,
+            "logos_omitted": logos_omitted,
+            "boilerplate_images_omitted": total_boilerplate_omitted,
+            "bytes_written": stats.bytes_written,
+            "write_ops": stats.write_ops,
+            "files_skipped_unchanged": stats.files_skipped_unchanged,
+            "images_deduplicated": stats.images_deduplicated,
+            **metrics,
+        }
+    except Exception as exc:
+        _log(f"{prefix}FAILED {pdf_path.name}: {exc}")
+        return {
+            "pdf": str(pdf_path),
+            "md": str(out_md),
+            "ok": False,
+            "skipped": False,
+            "error": str(exc),
+            "bytes_written": stats.bytes_written,
+            "write_ops": stats.write_ops,
+        }
 
 
 def convert_batch(
@@ -1650,35 +1916,51 @@ def convert_batch(
         _log(f"All {len(pairs)} PDF(s) are already up to date (0 bytes written).")
         return [r for r in ordered_results if r is not None]
 
+    # Longest-job-first scheduling by page count (file size tie-breaker)
+    pending_items: list[tuple[int, Path, Path, int, int]] = []
+    for orig_idx in pending_indices:
+        pdf_path, out_md = pairs[orig_idx]
+        n_pages = _fast_page_count(pdf_path)
+        file_size = pdf_path.stat().st_size if pdf_path.exists() else 0
+        pending_items.append((orig_idx, pdf_path, out_md, n_pages, file_size))
+    pending_items.sort(key=lambda it: (it[3], it[4]), reverse=True)
+
+    min_parallel_pages = max(int(chunk_size) + 8, 32)
+    total_pages = sum(it[3] for it in pending_items)
+    total_units = sum(
+        len(_plan_balanced_chunks(it[3], chunk_size)) if it[3] >= min_parallel_pages else 1
+        for it in pending_items
+    )
+
     cores = os.cpu_count() or 4
-    resolved_workers = _resolve_worker_count(workers, len(pending_indices))
+    resolved_workers = _resolve_worker_count(
+        workers,
+        total_units,
+        total_pages=total_pages,
+        device=device,
+        cores=cores,
+    )
     _log(
-        f"Queued {len(pending_indices)} pending PDF(s) "
-        f"({len(pairs) - len(pending_indices)} skipped unchanged) "
+        f"Queued {len(pending_items)} pending PDF(s) "
+        f"({total_units} work unit(s), {total_pages}p, "
+        f"{len(pairs) - len(pending_items)} skipped unchanged) "
         f"across {resolved_workers} worker(s) (device={device}, batch={batch_size}, chunk={chunk_size})"
     )
 
     if resolved_workers <= 1:
         _init_worker(str(models_dir), max(4, cores // 2), device=device, batch_size=batch_size)
-        for seq, orig_idx in enumerate(pending_indices, start=1):
-            p, m = pairs[orig_idx]
+        for seq, (orig_idx, pdf_path, out_md, _, _) in enumerate(pending_items, start=1):
             ordered_results[orig_idx] = _convert_single_pdf(
-                p,
-                m,
+                pdf_path,
+                out_md,
                 dpi=dpi,
                 chunk_size=chunk_size,
                 image_format=image_format,
                 force=force,
-                job_label=f"[{seq}/{len(pending_indices)}]",
+                job_label=f"[{seq}/{len(pending_items)}]",
             )
         return [r for r in ordered_results if r is not None]
 
-    # Longest-job-first scheduling across parallel worker processes
-    indexed_tasks = sorted(
-        [(orig_idx, pairs[orig_idx]) for orig_idx in pending_indices],
-        key=lambda it: it[1][0].stat().st_size if it[1][0].exists() else 0,
-        reverse=True,
-    )
     threads_per_worker = max(2, cores // resolved_workers)
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(
@@ -1687,11 +1969,190 @@ def convert_batch(
         initializer=_init_worker,
         initargs=(str(models_dir), threads_per_worker, device, batch_size),
     ) as pool:
-        task_payloads = [
-            (str(p), str(m), dpi, chunk_size, image_format, force, f"[{seq}/{len(indexed_tasks)}]")
-            for seq, (_, (p, m)) in enumerate(indexed_tasks, start=1)
-        ]
-        for (orig_idx, _), res in zip(indexed_tasks, pool.map(_convert_single_pdf_task, task_payloads)):
-            ordered_results[orig_idx] = res
+        future_meta: dict[Any, tuple[str, int, int | None]] = {}
+        chunk_states: dict[int, dict[str, Any]] = {}
+        pending_futures: set[Any] = set()
+
+        for seq, (orig_idx, pdf_path, out_md, n_pages, _) in enumerate(pending_items, start=1):
+            prefix = f"[{seq}/{len(pending_items)}] "
+            if n_pages >= min_parallel_pages:
+                try:
+                    source_sha256 = compute_file_sha256(pdf_path)
+                    _, needs_ocr = _pdf_page_count_and_needs_ocr(pdf_path)
+                    repeatable_hf = detect_repeatable_headers_footers(pdf_path)
+                    chunks = _plan_balanced_chunks(n_pages, chunk_size)
+                except Exception as exc:
+                    _log(f"{prefix}FAILED {pdf_path.name}: {exc}")
+                    ordered_results[orig_idx] = {
+                        "pdf": str(pdf_path),
+                        "md": str(out_md),
+                        "ok": False,
+                        "skipped": False,
+                        "error": str(exc),
+                        "bytes_written": 0,
+                        "write_ops": 0,
+                    }
+                    continue
+
+                _log(
+                    f"{prefix}Starting {pdf_path.name} "
+                    f"({n_pages}p, {len(chunks)} chunks, ocr={needs_ocr}, hf_sigs={len(repeatable_hf)})"
+                )
+                chunk_states[orig_idx] = {
+                    "pdf_path": pdf_path,
+                    "out_md": out_md,
+                    "n_pages": n_pages,
+                    "source_sha256": source_sha256,
+                    "repeatable_hf": repeatable_hf,
+                    "chunks": chunks,
+                    "ocr_used": needs_ocr,
+                    "ocr_retried": False,
+                    "prev_attempt": None,
+                    "results": {},
+                    "prefix": prefix,
+                    "t0": time.time(),
+                }
+                for c_idx, (start_p, end_p) in enumerate(chunks):
+                    fut = pool.submit(
+                        _convert_pdf_chunk_task,
+                        (
+                            str(pdf_path),
+                            start_p,
+                            end_p,
+                            needs_ocr,
+                            dpi,
+                            image_format,
+                            f"{prefix}chunk {c_idx + 1}/{len(chunks)}",
+                        ),
+                    )
+                    future_meta[fut] = ("chunk", orig_idx, c_idx)
+                    pending_futures.add(fut)
+            else:
+                fut = pool.submit(
+                    _convert_single_pdf_task,
+                    (str(pdf_path), str(out_md), dpi, chunk_size, image_format, force, f"[{seq}/{len(pending_items)}]"),
+                )
+                future_meta[fut] = ("whole", orig_idx, None)
+                pending_futures.add(fut)
+
+        while pending_futures:
+            done, _ = wait(pending_futures, return_when=FIRST_COMPLETED)
+            for fut in done:
+                pending_futures.remove(fut)
+                kind, orig_idx, chunk_idx = future_meta.pop(fut)
+                if kind == "whole":
+                    pdf_path, out_md = pairs[orig_idx]
+                    try:
+                        ordered_results[orig_idx] = fut.result()
+                    except Exception as exc:
+                        _log(f"FAILED {pdf_path.name}: {exc}")
+                        ordered_results[orig_idx] = {
+                            "pdf": str(pdf_path),
+                            "md": str(out_md),
+                            "ok": False,
+                            "skipped": False,
+                            "error": str(exc),
+                            "bytes_written": 0,
+                            "write_ops": 0,
+                        }
+                    continue
+
+                state = chunk_states.get(orig_idx)
+                if state is None:
+                    continue
+                try:
+                    res = fut.result()
+                except Exception as exc:
+                    res = {"ok": False, "error": str(exc)}
+                assert chunk_idx is not None
+                state["results"][chunk_idx] = res
+
+                n_chunks = len(state["chunks"])
+                if len(state["results"]) < n_chunks:
+                    continue
+
+                chunk_results = [state["results"][i] for i in range(n_chunks)]
+                failed_chunks = [r for r in chunk_results if not r.get("ok")]
+                if failed_chunks:
+                    err = failed_chunks[0].get("error", "chunk conversion failed")
+                    _log(f"{state['prefix']}FAILED {state['pdf_path'].name}: {err}")
+                    ordered_results[orig_idx] = {
+                        "pdf": str(state["pdf_path"]),
+                        "md": str(state["out_md"]),
+                        "ok": False,
+                        "skipped": False,
+                        "error": err,
+                        "bytes_written": 0,
+                        "write_ops": 0,
+                    }
+                    chunk_states.pop(orig_idx, None)
+                    continue
+
+                raw_md = f"\n\n{PAGE_TOKEN}\n\n".join(r["raw_md"] for r in chunk_results)
+                all_pics: list[dict[str, Any] | None] = []
+                all_image_bytes: dict[str, bytes] = {}
+                cls_bp_omitted = 0
+                for r in chunk_results:
+                    all_pics.extend(r["pics"])
+                    all_image_bytes.update(r["image_bytes"])
+                    cls_bp_omitted += int(r["cls_bp_omitted"])
+                state["results"].clear()
+
+                # Safety-net RapidOCR fallback if native text yielded < 150 chars/page
+                if (
+                    not state["ocr_used"]
+                    and not state["ocr_retried"]
+                    and len(raw_md.strip()) / max(1, state["n_pages"]) < 150
+                ):
+                    _log(
+                        f"{state['prefix']}{state['pdf_path'].name}: "
+                        "low text density (<150 chars/p), retrying with RapidOCR"
+                    )
+                    state["prev_attempt"] = (raw_md, all_pics, all_image_bytes, cls_bp_omitted)
+                    state["ocr_retried"] = True
+                    for c_idx, (start_p, end_p) in enumerate(state["chunks"]):
+                        ocr_fut = pool.submit(
+                            _convert_pdf_chunk_task,
+                            (
+                                str(state["pdf_path"]),
+                                start_p,
+                                end_p,
+                                True,
+                                dpi,
+                                image_format,
+                                f"{state['prefix']}OCR chunk {c_idx + 1}/{n_chunks}",
+                            ),
+                        )
+                        future_meta[ocr_fut] = ("chunk", orig_idx, c_idx)
+                        pending_futures.add(ocr_fut)
+                    continue
+
+                final_ocr_used = bool(state["ocr_used"])
+                if state["prev_attempt"] is not None:
+                    prev_raw, prev_pics, prev_bytes, prev_bp = state["prev_attempt"]
+                    if len(raw_md.strip()) > len(prev_raw.strip()):
+                        final_ocr_used = True
+                    else:
+                        raw_md, all_pics, all_image_bytes, cls_bp_omitted = (
+                            prev_raw,
+                            prev_pics,
+                            prev_bytes,
+                            prev_bp,
+                        )
+                        final_ocr_used = False
+                    state["prev_attempt"] = None
+
+                ordered_results[orig_idx] = _finalize_chunked_pdf(
+                    state=state,
+                    raw_md=raw_md,
+                    all_pics=all_pics,
+                    all_image_bytes=all_image_bytes,
+                    cls_bp_omitted=cls_bp_omitted,
+                    final_ocr_used=final_ocr_used,
+                    dpi=dpi,
+                    image_format=image_format,
+                )
+                all_image_bytes.clear()
+                chunk_states.pop(orig_idx, None)
 
     return [r for r in ordered_results if r is not None]

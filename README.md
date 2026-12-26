@@ -11,6 +11,8 @@
 - **Minimal disk writes**: In-memory image work, SHA-256 content-hash skip cache, image deduplication, and write-if-changed logic decrease SSD and HDD wear.
 - **100% offline**: Local model caches and `HF_HUB_OFFLINE=1` prevent all network traffic.
 
+Auto worker selection uses device type, RAM, VRAM, and page count. Page-count queue sequence and balanced chunk division decrease wall time for batches and single large PDFs.
+
 ## Repository Layout
 
 ### Core Files
@@ -43,7 +45,7 @@ python3 scripts/setup.py --prefetch-models
 python3 scripts/reapmd.py check-offline
 ```
 
-3. Convert a PDF file or folder (by default, Markdown and `<stem>_assets/` are written in the same directory as each input PDF; pass `--output` to override, e.g. `./output` during repo development):
+3. Change a PDF file or folder to Markdown. By default, the tool writes Markdown and `<stem>_assets/` in the same directory as each input PDF. Pass `--output` to use a different directory, for example `./output` during repository development:
 
 ```bash
 python3 scripts/reapmd.py export --input /path/to/example.pdf
@@ -95,6 +97,31 @@ Benchmark platform: Apple M1 Pro (16 GB RAM, MPS GPU, 2 workers, batch 16, 250 D
 | **5-PDF Batch Total (242p)** | **1,282.78 s worker** | **571.44 s worker (328.29 s wall)** | **2.24x** | **209 omitted, 334 kept** |
 
 Pass 2 unchanged re-run skipped all 5 PDFs in 0.021 s with 0 bytes written and 0 disk write operations.
+
+### Worker Scaling Benchmark (8-PDF Batch and Single Large PDF)
+
+Benchmark platform: Apple M1 Pro (10 cores, 16 GB RAM, MPS GPU, `--device auto`, batch 16, 250 DPI PNG).
+
+The 8-PDF balanced batch (71 pages total) measured 1 to 5 workers:
+
+| Workers | Wall Time | Throughput | Speedup vs 1 Worker | Sum of File Times | Contention Factor | Peak RSS |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | 110.39 s | 0.64 p/s | 1.00x | 107.79 s | 1.00x | 2.22 GB |
+| 2 (auto) | 78.10 s | 0.91 p/s | 1.41x | 138.06 s | 1.28x | 3.43 GB |
+| 3 | 81.68 s | 0.87 p/s | 1.35x | 203.46 s | 1.89x | 4.46 GB |
+| 4 | 94.59 s | 0.75 p/s | 1.17x | 298.16 s | 2.77x | 5.79 GB |
+| 5 | 90.66 s | 0.78 p/s | 1.22x | 332.91 s | 3.09x | 5.48 GB |
+
+Two workers gave the shortest wall time (29.3% less than 1 worker) because CPU steps overlap with GPU steps. On Apple Silicon, Docling runs `TableFormer` and `pypdfium2` on the CPU while layout, `CodeFormulaV2`, and `DocumentFigureClassifier` run on MPS. Three or more workers caused shared-GPU contention (1.89x to 3.09x slower for each file), more model load time, and more RAM use.
+
+Balanced chunk division also decreased wall time for a single large PDF (`tps745-q1.pdf`, 48 pages, 20 tables, 10 formulas, 46 figures):
+
+| Mode | Wall Time | Throughput | Speedup | Output Parity |
+| :--- | :--- | :--- | :--- | :--- |
+| `--workers 1` (sequential chunks) | 63.73 s | 0.75 p/s | 1.00x | Baseline |
+| `--workers 0` (auto 2 workers, 2 chunks) | 53.15 s | 0.90 p/s | 1.20x | Byte-for-byte identical Markdown and 46 PNGs |
+
+Automatic selection of workers limits single-GPU systems to a maximum of 2 workers. It uses 1 worker for 8 GB RAM or 16 pages or fewer. On CPU-only systems with 32 GB RAM or more, it uses a maximum of 4 workers. Queue sequence uses page count first (file bytes break equal counts) so long low-byte PDFs start first.
 
 ### Full 23-PDF Corpus (675 Pages)
 

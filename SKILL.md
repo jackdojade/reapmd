@@ -52,6 +52,15 @@ python3 scripts/reapmd.py export --input ./input --output ./output
 
 Use `--dry-run` to show planned files without disk writes. Use `--force` to change unchanged files again. Use `--device auto` for GPU acceleration (CUDA, MPS, or CPU fallback).
 
+#### Worker and Device Tuning
+
+Keep the default `--workers 0` (auto) for usual operation. Auto selection selects the worker count from the device, system RAM, VRAM, and page count.
+
+- **Single GPU (Apple Silicon MPS or one CUDA GPU, 16 GB or more RAM)**: Auto uses a maximum of 2 workers. More than 2 workers causes GPU queue contention, more RAM use, and slower operation.
+- **8 GB RAM systems or small batches (16 pages or fewer)**: Auto uses 1 worker to prevent memory disk-paging and more model load time.
+- **Multi-core CPU-only systems (`--device cpu`, 16 or more cores, 32 GB or more RAM)**: Auto uses a maximum of 4 workers when RAM is sufficient.
+- **Large PDFs (32 pages or more with default `--chunk-size 24`)**: Pages divide into balanced chunks across active workers. A single large PDF gets parallel speedup.
+
 ### 3. Operate the Benchmark
 
 Operate the two-pass benchmark to measure speed, output counts, and zero-write idempotency:
