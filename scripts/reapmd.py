@@ -4,8 +4,8 @@
 
 Usage:
     python3 scripts/reapmd.py check-offline
-    python3 scripts/reapmd.py convert [--input ./input] [--output ./output]
-    python3 scripts/reapmd.py benchmark [--input ./input] [--output ./output]
+    python3 scripts/reapmd.py convert --input /path/to/doc.pdf [--output /path/to/out.md]
+    python3 scripts/reapmd.py benchmark --input /path/to/docs [--output /path/to/out]
 """
 
 from __future__ import annotations
@@ -60,22 +60,30 @@ def _ensure_docling_runtime() -> None:
     os.execve(str(docling_py), [str(docling_py), str(Path(__file__).resolve()), *sys.argv[1:]], env)
 
 
-def _discover_pairs(input_path: Path, output_path: Path) -> list[tuple[Path, Path]]:
+def _discover_pairs(input_path: Path, output_path: Path | None) -> list[tuple[Path, Path]]:
     input_path = input_path.resolve()
-    output_path = output_path.resolve()
+    resolved_output = output_path.resolve() if output_path is not None else None
     if input_path.is_file():
         if input_path.suffix.lower() != ".pdf":
             raise ValueError(f"Input file is not a PDF: {input_path}")
-        out_md = output_path if output_path.suffix.lower() == ".md" else (output_path / f"{input_path.stem}.md")
+        if resolved_output is None:
+            out_md = input_path.with_suffix(".md")
+        else:
+            out_md = (
+                resolved_output
+                if resolved_output.suffix.lower() == ".md"
+                else (resolved_output / f"{input_path.stem}.md")
+            )
         return [(input_path, out_md)]
     if not input_path.is_dir():
         raise FileNotFoundError(f"Input path does not exist: {input_path}")
+    effective_output = resolved_output if resolved_output is not None else input_path
     pairs: list[tuple[Path, Path]] = []
     for pdf in sorted(input_path.rglob("*.pdf")):
         if pdf.name.startswith("."):
             continue
         rel = pdf.relative_to(input_path)
-        pairs.append((pdf, (output_path / rel).with_suffix(".md")))
+        pairs.append((pdf, (effective_output / rel).with_suffix(".md")))
     return pairs
 
 
@@ -108,7 +116,8 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         )
         return 2
 
-    pairs = _discover_pairs(Path(args.input), Path(args.output))
+    output_arg = Path(args.output) if args.output else None
+    pairs = _discover_pairs(Path(args.input), output_arg)
     if not pairs:
         print(f"No PDF files found in {args.input}", file=sys.stderr)
         return 0
@@ -168,7 +177,8 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
         print(f"ERROR: Offline Docling models incomplete at {models_dir}. Missing: {missing}", file=sys.stderr)
         return 2
 
-    pairs = _discover_pairs(Path(args.input), Path(args.output))
+    output_arg = Path(args.output) if args.output else None
+    pairs = _discover_pairs(Path(args.input), output_arg)
     if not pairs:
         print(f"No PDF files found in {args.input}", file=sys.stderr)
         return 1
@@ -265,8 +275,8 @@ def build_parser() -> argparse.ArgumentParser:
         ("benchmark", [], "Benchmark conversion and verify zero-write idempotency.", _cmd_benchmark),
     ):
         p = sub.add_parser(name, aliases=aliases, help=help_text)
-        p.add_argument("--input", type=str, default=str(ROOT / "input"), help="Input PDF file or directory (default: ./input)")
-        p.add_argument("--output", type=str, default=str(ROOT / "output"), help="Output Markdown file or directory (default: ./output)")
+        p.add_argument("--input", type=str, default=str(ROOT / "input"), help="Input PDF file or directory (default: skill repo ./input)")
+        p.add_argument("--output", type=str, default=None, help="Output Markdown file or directory (default: same directory as each input PDF)")
         p.add_argument("--models", type=str, default=None, help="Override local Docling models directory")
         p.add_argument("--dpi", type=int, default=250, help="Render DPI for cropped figures/graphs (default: 250)")
         p.add_argument("--image-format", choices=("png", "webp"), default="png", help="Asset image format (default: png)")

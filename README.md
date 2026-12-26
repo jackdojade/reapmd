@@ -23,8 +23,8 @@
 
 ### Workspace Folders
 
-- `input/`: Source PDF files (not stored in Git).
-- `output/`: Output Markdown files and asset folders (not stored in Git).
+- `input/`: Development source PDF files only (not stored in Git).
+- `output/`: Development output Markdown files and asset folders only (not stored in Git).
 - `scripts/`: Converter (`converter.py`), CLI (`reapmd.py`), runtime (`runtime.py`), setup (`setup.py`), release packager (`package_release.py`), and OS-agnostic skill installer (`install.py`).
 - `release/`: Portable deployment archives.
 - [Deployment Instructions](./references/deployment.md): Online and air-gapped deployment guide.
@@ -43,10 +43,10 @@ python3 scripts/setup.py --prefetch-models
 python3 scripts/reapmd.py check-offline
 ```
 
-3. Put PDF files in `./input` and operate the tool:
+3. Convert a PDF file or folder (by default, Markdown and `<stem>_assets/` are written in the same directory as each input PDF; pass `--output` to override, e.g. `./output` during repo development):
 
 ```bash
-python3 scripts/reapmd.py export --input ./input --output ./output
+python3 scripts/reapmd.py export --input /path/to/example.pdf
 ```
 
 4. Install the skill on macOS, Linux, or Windows for Antigravity, Codex, and Claude Code:

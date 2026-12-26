@@ -9,10 +9,12 @@ description: >-
 
 Use this tool to change PDF files into clean Markdown for LLM input. Operate all steps locally on macOS, Linux, or Windows without internet access.
 
-## Workspace Folders
+## Workspace Folders (Development Only)
 
-- `./input`: Source PDF files.
-- `./output`: Output Markdown files and asset folders.
+The `./input` and `./output` folders are only for development and testing inside this skill repository. When invoked on user files in another project, generated `.md` files and `<stem>_assets/` folders are stored in the same directory as each input PDF unless `--output` is specified.
+
+- `./input`: Development source PDF files.
+- `./output`: Development output Markdown files and asset folders.
 - `./scripts`: Tool, setup, install, and release scripts.
 - `./release`: Portable deployment archives.
 
@@ -30,16 +32,22 @@ When the offline test fails, operate the setup script on a machine with internet
 
 ### 2. Change PDF Files to Markdown
 
-Put source PDF files in `./input`. Then operate the tool:
+By default, generated Markdown files and `<stem>_assets/` folders are saved in the same directory as each input PDF:
+
+```bash
+python3 scripts/reapmd.py export --input /path/to/docs
+```
+
+To change one PDF file, set `--input` to that file path (writes `/path/to/example.md` and `/path/to/example_assets/`):
+
+```bash
+python3 scripts/reapmd.py export --input /path/to/example.pdf
+```
+
+Pass `--output` to store generated files in a different location (for example, `./input` and `./output` during development in this repository):
 
 ```bash
 python3 scripts/reapmd.py export --input ./input --output ./output
-```
-
-To change one PDF file, set `--input` to that file path:
-
-```bash
-python3 scripts/reapmd.py export --input ./input/example.pdf --output ./output/example.md
 ```
 
 Use `--dry-run` to show planned files without disk writes. Use `--force` to change unchanged files again. Use `--device auto` for GPU acceleration (CUDA, MPS, or CPU fallback).
@@ -49,14 +57,14 @@ Use `--dry-run` to show planned files without disk writes. Use `--force` to chan
 Operate the two-pass benchmark to measure speed, output counts, and zero-write idempotency:
 
 ```bash
-python3 scripts/reapmd.py benchmark --input ./input --output ./output
+python3 scripts/reapmd.py benchmark --input /path/to/docs
 ```
 
 Pass 1 changes all PDF files and records bytes written. Pass 2 makes sure that unchanged files write zero bytes.
 
 ### 4. Examine the Output Quality
 
-Examine each output Markdown file in `./output`:
+Examine each output Markdown file next to its source PDF (or in the explicit `--output` folder):
 
 1. Read the YAML frontmatter for page, table, formula, and figure counts.
 2. Make sure that `toc` line ranges agree with section headings.
