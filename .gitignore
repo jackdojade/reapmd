@@ -1,0 +1,41 @@
+# Exclude input/output data (may contain confidential or proprietary PDFs)
+input/*
+output/*
+!input/.gitkeep
+!output/.gitkeep
+
+# Exclude large offline model bundles from git while allowing compact release zips
+release/*models*
+release/*.tar.gz
+release/*.tar.zst
+
+# OS and Python artifacts
+.DS_Store
+Thumbs.db
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Confidential data, credentials, keys, and environment files
+.env
+.env.*
+*.env
+*password*
+*passwd*
+*secret*
+*credential*
+*token*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+id_rsa*
+id_ed25519*

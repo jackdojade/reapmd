@@ -1,0 +1,22 @@
+Required Notice: Copyright 2026 Viktar Hryhoryeu
+
+This project ("reapmd") is licensed under the PolyForm Noncommercial License 1.0.0:
+https://polyformproject.org/licenses/noncommercial/1.0.0
+
+Third-Party Open-Source Components
+----------------------------------
+reapmd uses the following permissive open-source software packages, each governed
+by its own license terms:
+
+- Docling (docling, docling-core, docling-parse, docling-ibm-models)
+  Copyright IBM Corp. / LF AI & Data Foundation — MIT License
+- pypdfium2
+  Copyright pypdfium2-team / Google PDFium — Apache-2.0 / BSD-3-Clause
+- Pillow (PIL Fork)
+  Copyright Jeffrey A. Clark and contributors — MIT-CMU License
+- RapidOCR
+  Copyright RapidAI — Apache-2.0 License
+- PyTorch
+  Copyright Meta Platforms, Inc. and contributors — BSD-3-Clause / Apache-2.0
+- Transformers
+  Copyright The HuggingFace Team — Apache-2.0 License
