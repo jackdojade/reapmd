@@ -4,10 +4,12 @@ output/*
 !input/.gitkeep
 !output/.gitkeep
 
-# Exclude large offline model bundles from git while allowing compact release zips
-release/*models*
-release/*.tar.gz
-release/*.tar.zst
+# Exclude local agent instructions, STE100 authoring artifacts, and release files
+AGENTS.md
+CLAUDE.md
+*ste_glossary*
+*ste100*
+release/
 
 # OS and Python artifacts
 .DS_Store

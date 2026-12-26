@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -14,6 +15,20 @@ REQUIRED_MODEL_SUBDIRS = (
     "docling-project--docling-layout-heron",
     "docling-project--docling-models",
     "docling-project--CodeFormulaV2",
+    "docling-project--DocumentFigureClassifier-v2.0",
+    "RapidOcr",
+)
+
+PROPRIETARY_FONT_EXTS = (".ttf", ".ttc", ".otf")
+
+_REQUIRED_STATIC_MODEL_FILES = (
+    ("docling-project--docling-layout-heron/model.safetensors",),
+    (
+        "docling-project--docling-models/model_artifacts/tableformer/accurate/tableformer_accurate.safetensors",
+        "docling-project--docling-models/model_artifacts/tableformer/accurate/tableformer_accurate.pt",
+    ),
+    ("docling-project--CodeFormulaV2/model.safetensors",),
+    ("docling-project--DocumentFigureClassifier-v2.0/model.safetensors",),
 )
 
 
@@ -150,9 +165,100 @@ def find_docling_models(workspace_root: Path | None = None) -> Path | None:
     return None
 
 
-def check_models_complete(models_dir: Path | None) -> tuple[bool, list[str]]:
-    """Verify that core offline Docling model directories exist."""
+def find_proprietary_fonts(models_dir: Path | None) -> list[str]:
+    """Return sorted relative POSIX paths of any font files inside RapidOcr/."""
+    if models_dir is None or not models_dir.is_dir():
+        return []
+    rapid_dir = models_dir / "RapidOcr"
+    if not rapid_dir.is_dir():
+        return []
+    found: list[str] = []
+    for item in sorted(rapid_dir.rglob("*")):
+        if item.is_file() and item.suffix.lower() in PROPRIETARY_FONT_EXTS:
+            found.append(item.relative_to(models_dir).as_posix())
+    return found
+
+
+def _fallback_check_rapidocr_files(rapid_dir: Path) -> list[str]:
+    """Fallback check verifying non-empty det, cls, and rec checkpoint files exist."""
+    if not rapid_dir.is_dir():
+        return ["RapidOcr"]
+    files = [
+        p
+        for p in rapid_dir.rglob("*")
+        if p.is_file()
+        and p.suffix.lower() in (".onnx", ".pth", ".pt", ".pdiparams", ".pdmodel")
+        and p.stat().st_size > 0
+    ]
+    missing: list[str] = []
+    for token in ("det", "cls", "rec"):
+        if not any(token in p.name.lower() for p in files):
+            missing.append(f"RapidOcr/*{token}*")
+    return missing
+
+
+def _check_rapidocr_artifacts(models_dir: Path, py_exe: Path | None) -> list[str]:
+    """Validate RapidOCR checkpoints version-accurately against the Docling runtime."""
+    rapid_dir = models_dir / "RapidOcr"
+    if not rapid_dir.is_dir():
+        return ["RapidOcr"]
+    if py_exe is None or not py_exe.is_file():
+        return _fallback_check_rapidocr_files(rapid_dir)
+
+    probe_code = (
+        "import importlib.util, json, sys\n"
+        "from pathlib import Path\n"
+        "rapid_dir = Path(sys.argv[1])\n"
+        "try:\n"
+        "    import docling.models.stages.ocr.rapid_ocr_model as rm\n"
+        "except Exception:\n"
+        "    print(json.dumps({'mode': 'fallback'}))\n"
+        "    raise SystemExit(0)\n"
+        "if not hasattr(rm, '_rapidocr_artifacts'):\n"
+        "    print(json.dumps({'mode': 'fallback'}))\n"
+        "    raise SystemExit(0)\n"
+        "backend = 'onnxruntime' if importlib.util.find_spec('onnxruntime') else 'torch'\n"
+        "resolved = rm._resolve_rapidocr(rm._RAPIDOCR_DEFAULT_LANGUAGE, backend)\n"
+        "engine = rm._backend_to_engine_type(backend)\n"
+        "artifacts = rm._rapidocr_artifacts(\n"
+        "    rapid_dir, engine, resolved.ppocr_version, resolved.rapidocr_code,\n"
+        "    model_size=rm._RAPIDOCR_MODEL_TYPE,\n"
+        ")\n"
+        "missing = []\n"
+        "for art in artifacts.values():\n"
+        "    for dest in art.files:\n"
+        "        if not dest.is_file() or dest.stat().st_size == 0:\n"
+        "            missing.append(str(dest.relative_to(rapid_dir.parent)))\n"
+        "print(json.dumps({'mode': 'exact', 'backend': backend, 'missing': missing}))\n"
+    )
+    try:
+        res = subprocess.run(
+            [str(py_exe), "-c", probe_code, str(rapid_dir)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            payload = json.loads(res.stdout.strip().splitlines()[-1])
+            if payload.get("mode") == "exact":
+                return list(payload.get("missing", []))
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        pass
+    return _fallback_check_rapidocr_files(rapid_dir)
+
+
+def check_models_complete(
+    models_dir: Path | None,
+    py_exe: Path | None = None,
+) -> tuple[bool, list[str]]:
+    """Verify concrete offline Docling and RapidOCR model checkpoint files exist."""
     if models_dir is None or not models_dir.is_dir():
         return False, list(REQUIRED_MODEL_SUBDIRS)
-    missing = [sub for sub in REQUIRED_MODEL_SUBDIRS if not (models_dir / sub).is_dir()]
+
+    missing: list[str] = []
+    for alternatives in _REQUIRED_STATIC_MODEL_FILES:
+        if not any((models_dir / rel).is_file() and (models_dir / rel).stat().st_size > 0 for rel in alternatives):
+            missing.append(alternatives[0])
+
+    missing.extend(_check_rapidocr_artifacts(models_dir, py_exe))
     return len(missing) == 0, missing

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import gc
 import hashlib
+import importlib.util
 import io
 import multiprocessing
 import os
@@ -41,11 +42,12 @@ from docling.datamodel.pipeline_options import (
     AcceleratorDevice,
     AcceleratorOptions,
     PdfPipelineOptions,
+    RapidOcrOptions,
     TableFormerMode,
 )
 from docling.document_converter import DocumentConverter, PdfFormatOption
 
-CONVERTER_VERSION = "reapmd/1.1.0"
+CONVERTER_VERSION = "reapmd/1.2.0"
 PAGE_TOKEN = "<!-- REAPMD_PAGE_BREAK -->"
 
 # Boilerplate figure classification thresholds (docling-project--DocumentFigureClassifier-v2.0)
@@ -1370,8 +1372,14 @@ def _build_converter(
     )
     opts.table_structure_options.mode = TableFormerMode.ACCURATE
     opts.table_structure_options.do_cell_matching = True
+    if do_ocr:
+        ocr_kwargs: dict[str, Any] = {}
+        if "backend" in getattr(RapidOcrOptions, "model_fields", {}):
+            ocr_kwargs["backend"] = "onnxruntime" if importlib.util.find_spec("onnxruntime") else "torch"
+        opts.ocr_options = RapidOcrOptions(**ocr_kwargs)
     return DocumentConverter(
-        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)}
+        allowed_formats=[InputFormat.PDF],
+        format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)},
     )
 
 

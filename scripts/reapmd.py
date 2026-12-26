@@ -24,7 +24,12 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.runtime import check_models_complete, find_docling_models, find_docling_python
+from scripts.runtime import (
+    check_models_complete,
+    find_docling_models,
+    find_docling_python,
+    find_proprietary_fonts,
+)
 
 
 def _ensure_docling_runtime() -> None:
@@ -90,13 +95,17 @@ def _discover_pairs(input_path: Path, output_path: Path | None) -> list[tuple[Pa
 def _cmd_check_offline(args: argparse.Namespace) -> int:
     docling_py = find_docling_python(workspace_root=ROOT)
     models_dir = Path(args.models).expanduser() if args.models else find_docling_models(workspace_root=ROOT)
-    models_ok, missing = check_models_complete(models_dir)
+    models_ok, missing = check_models_complete(models_dir, py_exe=docling_py)
+    proprietary_fonts = find_proprietary_fonts(models_dir)
+    compliance_clean = len(proprietary_fonts) == 0
     status = {
-        "offline_ready": bool(docling_py and models_ok),
+        "offline_ready": bool(docling_py and models_ok and compliance_clean),
         "docling_python": str(docling_py) if docling_py else None,
         "models_dir": str(models_dir) if models_dir else None,
         "models_complete": models_ok,
         "missing_models": missing,
+        "compliance_clean": compliance_clean,
+        "proprietary_fonts_detected": proprietary_fonts,
     }
     print(json.dumps(status, indent=2))
     return 0 if status["offline_ready"] else 1
@@ -107,7 +116,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     from scripts.converter import convert_batch
 
     models_dir = Path(args.models).expanduser() if args.models else find_docling_models(workspace_root=ROOT)
-    models_ok, missing = check_models_complete(models_dir)
+    models_ok, missing = check_models_complete(models_dir, py_exe=Path(sys.executable))
     if not models_ok or models_dir is None:
         print(
             f"ERROR: Offline Docling models incomplete at {models_dir}. Missing: {missing}\n"
@@ -172,7 +181,7 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     from scripts.converter import convert_batch
 
     models_dir = Path(args.models).expanduser() if args.models else find_docling_models(workspace_root=ROOT)
-    models_ok, missing = check_models_complete(models_dir)
+    models_ok, missing = check_models_complete(models_dir, py_exe=Path(sys.executable))
     if not models_ok or models_dir is None:
         print(f"ERROR: Offline Docling models incomplete at {models_dir}. Missing: {missing}", file=sys.stderr)
         return 2

@@ -4,73 +4,103 @@ Deploy `reapmd` on macOS, Linux, or Windows for offline PDF-to-Markdown output.
 
 ## Requirements
 
-- Python 3.9 or newer.
-- 4 GB of free disk space for Python packages and local Docling models.
+- Python 3.10 or newer for the Docling runtime (thin launcher scripts stay compatible with macOS system Python 3.9).
+- 4 GB of free disk space for Python packages and offline models.
 - 8 GB of RAM minimum (16 GB recommended for parallel workers).
 
 ## Worker and Memory Sizing
 
-Keep `--workers 0` (auto) for usual operation. Auto selection calculates the worker count from the device, system RAM, VRAM, and page count.
+Keep `--workers 0` (auto) for usual operation. Auto selection calculates the worker count from the device, RAM, VRAM, and page count.
 
 | System Profile | Auto Workers | Reason |
 | :--- | :--- | :--- |
-| 8 GB RAM (any device) | 1 | Prevents memory disk-paging and redundant model load time. |
-| Small workload (16 pages or fewer) | 1 | More worker startup costs more time than it saves. |
+| 8 GB RAM (any device) | 1 | Prevents memory disk-paging and more model load time. |
+| Small workload (16 pages or fewer) | 1 | More worker startup takes more time than it saves. |
 | 16 GB+ RAM, single GPU (MPS or one CUDA GPU) | 2 maximum | Overlaps CPU and GPU steps without GPU queue contention. |
 | 32 GB+ RAM, CPU-only (`--device cpu`, 16+ cores) | 4 maximum | Scales across CPU cores when RAM permits. |
 
-One worker uses 1.2 GB to 2.5 GB of RAM. On a single GPU, 3 or more workers cause contention and increase total conversion time.
-
-Large PDFs (32 pages or more with the default `--chunk-size 24`) divide into balanced chunks across active workers. A single large PDF can use parallel workers.
+One worker uses 1.2 GB to 2.5 GB of RAM. For PDFs of 32 pages or more with default `--chunk-size 24`, pages divide into balanced chunks across active workers.
 
 ## Online Machine Setup (One-Time Preparation)
 
-1. Decompress the release archive from `./release/reapmd-v1.1.0.zip`.
+1. Decompress the release archive from `./release/reapmd-v1.2.0.zip`.
 2. Open a terminal in the target folder.
-3. Operate the setup script to install dependencies and cache models:
+3. Operate the setup script to install `docling-slim` dependencies and cache offline models:
 
 ```bash
 python3 scripts/setup.py --prefetch-models
 ```
 
-4. Make sure that offline mode is prepared:
+For faster CPU-only OCR, optionally install `onnxruntime` through the `feat-ocr-rapidocr-onnx` component. When `onnxruntime` is installed, the converter selects it automatically.
+
+4. Make sure that offline mode and model compliance are prepared:
 
 ```bash
 python3 scripts/reapmd.py check-offline
 ```
 
-5. Install the skill on macOS, Linux, or Windows for Antigravity, Codex, and Claude Code:
+5. Install the skill for Antigravity, Codex, and Claude Code:
 
 ```bash
 python3 scripts/install.py
 ```
 
-## Air-Gapped Machine Deployment
+## Release Scopes
 
-Use this procedure to deploy `reapmd` on a machine without internet access.
+When you supply `reapmd` or its dependencies, follow the correct scope.
 
-1. On a machine with cached models, export the model bundle:
+### Scope A — Source-Only Supply (Recommended Externally)
+
+1. Supply only the Git repository or `./release/reapmd-v1.2.0.zip`.
+2. Tell external recipients to install Python dependencies from PyPI and download model weights with `scripts/setup.py --prefetch-models`.
+
+Source-only supply prevents third-party binary supply and LGPL related-source obligations.
+
+### Scope B1 — Internal Air-Gapped Deployment
+
+Use this procedure for offline machines in the same legal entity or for personal offline machines.
+
+1. On a machine with cached models, export a clean model bundle (removes non-free fonts automatically and adds `models/LICENSES/`):
 
 ```bash
-python3 scripts/setup.py --export-models ./release/reapmd-models.tar.gz
+python3 scripts/setup.py --skip-install --export-models ./release/reapmd-models.tar.gz
 ```
 
-2. Copy `./release/reapmd-v1.1.0.zip`, `./release/reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
-3. Decompress `reapmd-v1.1.0.zip` on the target machine.
+2. Copy `./release/reapmd-v1.2.0.zip`, `./release/reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
+3. Decompress `reapmd-v1.2.0.zip` on the target machine.
 4. Install Python dependencies from the local wheel cache into `.venv`.
-5. Import the offline model bundle:
+5. Import the clean offline model bundle:
 
 ```bash
 python3 scripts/setup.py --skip-install --import-models ./release/reapmd-models.tar.gz
 ```
 
-6. Make sure that offline mode is prepared:
+6. Make sure that offline mode and model compliance are prepared:
 
 ```bash
 python3 scripts/reapmd.py check-offline
 ```
 
-## Assemble a New Release Archive
+### Scope B2 — External Third-Party Air-Gapped Wheel Supply
+
+When you supply prebuilt Python wheel caches to external third parties offline, complete all steps below:
+
+1. Export the license and notice bundle from the correct Python runtime:
+
+```bash
+python3 scripts/setup.py --skip-install --export-licenses ./release/third-party-licenses
+```
+
+2. Include `./release/third-party-licenses` with the wheel cache. It contains 9 full license texts (`Apache-2.0`, `CDLA-Permissive-2.0`, `LGPL-2.1`, `GPL-2.0`, `LGPL-3.0`, `GPL-3.0`, `GCC-exception-3.1`, `MPL-2.0`, `FTL`), upstream package notices, and `WHEEL_COMPLIANCE_MANIFEST.md`.
+3. Supply related source archives on the same storage media (or a binding 3-year written offer) for all LGPL components (`FFmpeg-LGPL`, `GEOS`, `libquadmath`, `setuptools/_vendor/autocommand`, and `lxml`/`libiconv`). Third-party URLs alone do not satisfy offline LGPL source supply.
+
+Also complete these technical checks:
+
+4. Supply MPL-2.0 source availability for `certifi`, `tqdm`, and `setuptools/_vendor/validate-pyproject`.
+5. Keep LGPL libraries dynamically swappable. Do not freeze the tool into a single-file static executable without LGPL relinking materials.
+6. If you include `lxml` wheels externally, assemble `lxml` dynamically against system `libiconv`. Remove `lxml/isoschematron/resources/xsl/RNG2Schtrn.xsl` and `XSD2Schtrn.xsl`.
+
+## Assemble a Release Archive
 
 Operate the release script from the repository root:
 
@@ -78,4 +108,4 @@ Operate the release script from the repository root:
 python3 scripts/package_release.py
 ```
 
-The script writes a compact archive to `./release/reapmd-v1.1.0.zip`. The archive does not include `./input/`, `./output/`, or confidential files.
+The script checks `LICENSE`, `NOTICE` (with the `Required Notice:` line), and `references/licenses/`. It writes `./release/reapmd-v1.2.0.zip` without `./input/`, `./output/`, or confidential files.

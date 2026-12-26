@@ -1,22 +1,92 @@
 Required Notice: Copyright 2026 Viktar Hryhoryeu
 
-This project ("reapmd") is licensed under the PolyForm Noncommercial License 1.0.0:
+License Boundary
+----------------
+The reapmd project files are licensed under the PolyForm Noncommercial License
+1.0.0:
 https://polyformproject.org/licenses/noncommercial/1.0.0
 
-Third-Party Open-Source Components
-----------------------------------
-reapmd uses the following permissive open-source software packages, each governed
-by its own license terms:
+PolyForm Noncommercial License 1.0.0 applies ONLY to reapmd project code and
+documentation. Third-party Python packages, bundled native libraries, and
+offline machine-learning model weights remain governed by their own upstream
+licenses listed below.
 
-- Docling (docling, docling-core, docling-parse, docling-ibm-models)
+Third-Party Python Packages (Permissive)
+----------------------------------------
+- Docling (docling-slim, docling-core, docling-parse, docling-ibm-models)
   Copyright IBM Corp. / LF AI & Data Foundation — MIT License
 - pypdfium2
   Copyright pypdfium2-team / Google PDFium — Apache-2.0 / BSD-3-Clause
+  (includes FreeType credit below)
 - Pillow (PIL Fork)
   Copyright Jeffrey A. Clark and contributors — MIT-CMU License
+  (includes FreeType credit below)
 - RapidOCR
   Copyright RapidAI — Apache-2.0 License
 - PyTorch
-  Copyright Meta Platforms, Inc. and contributors — BSD-3-Clause / Apache-2.0
+  Copyright Meta Platforms, Inc. and contributors — BSD-3-Clause
+  (bundled dependencies include Apache-2.0, Apache-2.0 WITH LLVM-exception,
+  BSD-2-Clause, BSD-3-Clause, BSL-1.0, ISC, MIT, and Zlib components)
 - Transformers
   Copyright The HuggingFace Team — Apache-2.0 License
+- NumPy
+  Copyright NumPy Developers — BSD-3-Clause, 0BSD, MIT, Zlib, CC0-1.0
+  (OpenBLAS statically links libgfortran under GPL-3.0-or-later WITH
+  GCC-exception-3.1)
+- pywin32 (Windows dependency of docling-parse)
+  Copyright Mark Hammond and contributors — PSF-2.0 License
+
+Third-Party Python Packages (File-Level Weak Copyleft)
+------------------------------------------------------
+- certifi
+  Copyright Kenneth Reitz / Mozilla — MPL-2.0 License
+- tqdm
+  Copyright Casper da Costa-Luis and contributors — MIT License and MPL-2.0
+  License
+
+Third-Party Packages with Weak-Copyleft Native or Vendored Libraries
+--------------------------------------------------------------------
+These packages remain dynamically imported by reapmd in source-only
+distribution (Scope A). External redistribution of prebuilt wheel caches
+(Scope B2) triggers the corresponding-source and notice obligations of the
+listed licenses (see references/deployment.md).
+
+- opencv-python-headless
+  Apache-2.0 wrapper; bundles FFmpeg libraries under LGPL-2.1-or-later
+- shapely
+  BSD-3-Clause wrapper; bundles GEOS (libgeos, libgeos_c) under LGPL-2.1
+- scipy
+  BSD-3-Clause wrapper; bundles libquadmath under LGPL-2.1-or-later and
+  libgcc_s / libgfortran under GPL-3.0-or-later WITH GCC-exception-3.1
+- lxml
+  BSD-3-Clause wrapper; official wheels statically link libiconv under LGPL-2.1
+  and include two unlicensed isoschematron XSL files (RNG2Schtrn.xsl and
+  XSD2Schtrn.xsl) relevant only to external wheel redistribution
+- setuptools (required at runtime by PyTorch)
+  MIT License; vendors autocommand under LGPL-3.0 and validate-pyproject under
+  MPL-2.0
+
+Offline Machine-Learning Models
+-------------------------------
+Cached model weights are NOT licensed under PolyForm Noncommercial License
+1.0.0. Full notices and verbatim license texts are stored in
+references/licenses/ and exported into model bundles under models/LICENSES/.
+
+- docling-project/docling-layout-heron (RTDetrV2)
+  Copyright IBM Corp. / Docling Project — Apache-2.0 License
+- docling-project/docling-models (TableFormer)
+  Copyright IBM Corp. / Docling Project — CDLA-Permissive-2.0 License
+- docling-project/CodeFormulaV2
+  Copyright IBM Corp. / Docling Project — CDLA-Permissive-2.0 License
+- docling-project/DocumentFigureClassifier-v2.0 (base: google/efficientnet-b0)
+  Copyright IBM Corp. / Docling Project (base: Google) — Apache-2.0 License
+- RapidOCR / PaddleOCR weights (PP-OCRv4, PP-OCRv6, ch_ppocr_mobile_v2.0_cls)
+  Copyright PaddlePaddle Authors / RapidAI — Apache-2.0 License
+  (format-converted ONNX/PyTorch derivatives per Apache-2.0 Section 4(b);
+  proprietary third-party fonts such as FZYTK.TTF are excluded and not
+  distributed)
+
+FreeType License Credit
+-----------------------
+Portions of third-party imaging and PDF rendering dependencies are copyright
+The FreeType Project (www.freetype.org). All rights reserved.

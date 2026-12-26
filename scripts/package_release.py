@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VERSION = "1.1.0"
+DEFAULT_VERSION = "1.2.0"
 
 INCLUDE_FILES = (
     "LICENSE",
@@ -21,11 +21,33 @@ INCLUDE_FILES = (
     "input/.gitkeep",
     "output/.gitkeep",
 )
+MANDATORY_FILES = ("LICENSE", "NOTICE")
+MANDATORY_LICENSE_REFS = (
+    "references/licenses/Apache-2.0.txt",
+    "references/licenses/CDLA-Permissive-2.0.txt",
+    "references/licenses/MODEL_NOTICES.md",
+    "references/licenses/RAPIDOCR_MODEL_LICENSES.md",
+)
 INCLUDE_DIRS = ("scripts", "references")
-EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache"}
+EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt"}
+
+
+def _validate_release_inputs(root: Path) -> None:
+    for rel in MANDATORY_FILES:
+        path = root / rel
+        if not path.is_file():
+            raise FileNotFoundError(f"Mandatory release file is missing: {path}")
+    notice_text = (root / "NOTICE").read_text(encoding="utf-8")
+    if "Required Notice:" not in notice_text:
+        raise ValueError("NOTICE must include a plain-text line starting with 'Required Notice:'.")
+    for rel in MANDATORY_LICENSE_REFS:
+        path = root / rel
+        if not path.is_file():
+            raise FileNotFoundError(f"Mandatory license reference file is missing: {path}")
 
 
 def build_release_zip(version: str = DEFAULT_VERSION) -> Path:
+    _validate_release_inputs(ROOT)
     release_dir = ROOT / "release"
     release_dir.mkdir(parents=True, exist_ok=True)
     zip_path = release_dir / f"reapmd-v{version}.zip"
@@ -57,7 +79,7 @@ def build_release_zip(version: str = DEFAULT_VERSION) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build portable reapmd deployment zip in ./release/.")
-    parser.add_argument("--version", default=DEFAULT_VERSION, help="Release version string (default: 1.1.0)")
+    parser.add_argument("--version", default=DEFAULT_VERSION, help=f"Release version string (default: {DEFAULT_VERSION})")
     args = parser.parse_args()
     build_release_zip(version=args.version)
     return 0

@@ -20,16 +20,45 @@ TARGET_ROOTS = (
     Path.home() / ".claude" / "skills",
 )
 
-COPY_IGNORE = shutil.ignore_patterns(
-    ".venv",
-    ".git",
-    "__pycache__",
-    ".pytest_cache",
-    ".DS_Store",
-    "release",
-    "*.pyc",
-    "*.pyo",
+ALLOW_FILES = (
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "SKILL.md",
+    "pyproject.toml",
+    ".gitignore",
+    "input/.gitkeep",
+    "output/.gitkeep",
 )
+ALLOW_DIRS = ("scripts", "references")
+EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt"}
+
+
+def _copy_allowlist(src: Path, dst: Path) -> None:
+    """Copy only clean skill files (never input/ PDFs, output/, .models/, .venv/, .git/, or release/)."""
+    dst.mkdir(parents=True, exist_ok=True)
+    for rel in ALLOW_FILES:
+        src_file = src / rel
+        if src_file.is_file():
+            dst_file = dst / rel
+            dst_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_file, dst_file)
+    for dir_name in ALLOW_DIRS:
+        src_dir = src / dir_name
+        if not src_dir.is_dir():
+            continue
+        for item in sorted(src_dir.rglob("*")):
+            if not item.is_file():
+                continue
+            if any(part in EXCLUDE_PARTS for part in item.parts) or item.suffix in {".pyc", ".pyo"}:
+                continue
+            rel_item = item.relative_to(src)
+            dst_item = dst / rel_item
+            dst_item.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, dst_item)
+    for required in ("LICENSE", "NOTICE"):
+        if not (dst / required).is_file():
+            raise FileNotFoundError(f"Mandatory license file missing after copy install: {dst / required}")
 
 
 def _remove_existing(path: Path) -> None:
@@ -73,7 +102,7 @@ def _install_link_or_copy(src: Path, dst: Path) -> str:
     except (OSError, subprocess.CalledProcessError):
         pass
 
-    shutil.copytree(src, dst, ignore=COPY_IGNORE)
+    _copy_allowlist(src, dst)
     return "copy"
 
 
