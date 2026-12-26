@@ -37,11 +37,55 @@ os.environ.setdefault("DO_NOT_TRACK", "1")
 
 import pypdfium2 as pdfium
 from docling.datamodel.base_models import InputFormat
-from docling.datamodel.pipeline_options import AcceleratorOptions, PdfPipelineOptions, TableFormerMode
+from docling.datamodel.pipeline_options import (
+    AcceleratorDevice,
+    AcceleratorOptions,
+    PdfPipelineOptions,
+    TableFormerMode,
+)
 from docling.document_converter import DocumentConverter, PdfFormatOption
 
-CONVERTER_VERSION = "reapmd/1.0.0"
+CONVERTER_VERSION = "reapmd/1.1.0"
 PAGE_TOKEN = "<!-- REAPMD_PAGE_BREAK -->"
+
+# Boilerplate figure classification thresholds (docling-project--DocumentFigureClassifier-v2.0)
+_FIGURE_CLASSIFIER_DIRNAME = "docling-project--DocumentFigureClassifier-v2.0"
+_HF_BAND_RATIO = 0.14
+_ALWAYS_BOILERPLATE_THRESHOLDS: dict[str, float] = {
+    "logo": 0.65,
+    "qr_code": 0.65,
+    "bar_code": 0.65,
+    "stamp": 0.70,
+    "signature": 0.70,
+}
+_HF_ONLY_BOILERPLATE_THRESHOLDS: dict[str, float] = {
+    "icon": 0.60,
+}
+_TECHNICAL_FIGURE_LABELS: frozenset[str] = frozenset(
+    {
+        "engineering_drawing",
+        "line_chart",
+        "bar_chart",
+        "scatter_plot",
+        "pie_chart",
+        "box_plot",
+        "flow_chart",
+        "chemistry_structure",
+    }
+)
+_BOILERPLATE_HEADING_RE = re.compile(
+    r"\b(?:"
+    r"important\s+notice"
+    r"|legal\s+disclaimer"
+    r"|additional\s+information"
+    r"|trademarks"
+    r"|worldwide\s+sales"
+    r"|terms\s+and\s+conditions"
+    r"|notice\s+of\s+disclaimer"
+    r"|contact\s+information"
+    r")\b",
+    re.I,
+)
 
 # Private Use Area (Symbol / Wingdings) normalization
 _PUA_MAP = str.maketrans(
@@ -375,6 +419,193 @@ def _clean_table_block(header_cells: list[str], body_rows: list[list[str]]) -> l
     return out
 
 
+def _resolve_accelerator_device(device: str) -> AcceleratorDevice:
+    key = (device or "auto").strip().lower()
+    mapping = {
+        "auto": AcceleratorDevice.AUTO,
+        "cpu": AcceleratorDevice.CPU,
+        "cuda": AcceleratorDevice.CUDA,
+        "mps": AcceleratorDevice.MPS,
+        "xpu": AcceleratorDevice.XPU,
+    }
+    return mapping.get(key, AcceleratorDevice.AUTO)
+
+
+def _resolve_torch_device(device: str = "auto") -> str:
+    import torch
+
+    key = (device or "auto").strip().lower()
+    if key == "cpu":
+        return "cpu"
+    if key == "cuda":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if key == "mps":
+        mps = getattr(torch.backends, "mps", None)
+        return "mps" if (mps is not None and mps.is_available()) else "cpu"
+    if torch.cuda.is_available():
+        return "cuda"
+    mps = getattr(torch.backends, "mps", None)
+    if mps is not None and mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def _preferred_gpu_dtype(torch_mod: Any, run_device: str) -> Any:
+    if run_device == "cuda":
+        if hasattr(torch_mod.cuda, "is_bf16_supported") and torch_mod.cuda.is_bf16_supported():
+            return torch_mod.bfloat16
+        return torch_mod.float16
+    if run_device == "mps":
+        return torch_mod.float16
+    return torch_mod.float32
+
+
+def _empty_gpu_cache(torch_mod: Any, run_device: str) -> None:
+    try:
+        if run_device == "mps" and hasattr(torch_mod, "mps") and hasattr(torch_mod.mps, "empty_cache"):
+            torch_mod.mps.empty_cache()
+        elif run_device == "cuda" and hasattr(torch_mod, "cuda") and hasattr(torch_mod.cuda, "empty_cache"):
+            torch_mod.cuda.empty_cache()
+    except Exception:
+        pass
+
+
+def _load_figure_classifier(models_dir: Path, device: str = "auto") -> dict[str, Any] | None:
+    """Lazily load cached DocumentFigureClassifier-v2.0 for offline boilerplate detection."""
+    cls_dir = models_dir / _FIGURE_CLASSIFIER_DIRNAME
+    if not cls_dir.is_dir():
+        _log(
+            f"Figure classifier not found at {cls_dir}; "
+            "falling back to spatial and section boilerplate rules."
+        )
+        return None
+    try:
+        import torch
+        from transformers import AutoImageProcessor, AutoModelForImageClassification
+
+        processor = AutoImageProcessor.from_pretrained(str(cls_dir), local_files_only=True)
+        model = AutoModelForImageClassification.from_pretrained(str(cls_dir), local_files_only=True)
+        model.eval()
+        run_device = _resolve_torch_device(device)
+        run_dtype = torch.float32
+        if run_device in ("cuda", "mps"):
+            try:
+                model = model.to(device=run_device, dtype=torch.float32)
+            except RuntimeError as exc:
+                _log(f"Figure classifier GPU init failed on {run_device} ({exc}); using CPU.")
+                run_device = "cpu"
+                model = model.to(device="cpu", dtype=torch.float32)
+        id2label = {int(k): str(v) for k, v in model.config.id2label.items()}
+        _log(f"Loaded figure classifier ({_FIGURE_CLASSIFIER_DIRNAME}) on {run_device}")
+        return {
+            "processor": processor,
+            "model": model,
+            "id2label": id2label,
+            "device": run_device,
+            "dtype": run_dtype,
+        }
+    except Exception as exc:
+        _log(f"Failed to load figure classifier ({exc}); falling back to spatial/section rules.")
+        return None
+
+
+def _get_worker_figure_classifier() -> dict[str, Any] | None:
+    if not _WORKER_STATE.get("fig_cls_loaded"):
+        _WORKER_STATE["fig_cls_loaded"] = True
+        models_dir = _WORKER_STATE.get("models_dir")
+        device = _WORKER_STATE.get("device", "auto")
+        _WORKER_STATE["fig_cls"] = _load_figure_classifier(models_dir, device) if models_dir else None
+    return _WORKER_STATE.get("fig_cls")
+
+
+def _classify_figure_batch(
+    pil_images: list[Any],
+    classifier: dict[str, Any] | None,
+    batch_size: int = 16,
+) -> list[tuple[str | None, float]]:
+    """Classify PIL crops in batches using the offline DocumentFigureClassifier-v2.0."""
+    if not pil_images or classifier is None:
+        return [(None, 0.0)] * len(pil_images)
+
+    import torch
+
+    processor = classifier["processor"]
+    model = classifier["model"]
+    id2label: dict[int, str] = classifier["id2label"]
+    run_device: str = classifier["device"]
+    bs = max(1, int(batch_size))
+    results: list[tuple[str | None, float]] = []
+
+    for start in range(0, len(pil_images), bs):
+        chunk = pil_images[start : start + bs]
+        try:
+            inputs = processor(images=chunk, return_tensors="pt").to(run_device)
+            with torch.inference_mode():
+                logits = model(**inputs).logits
+                probs = torch.softmax(logits, dim=-1)
+                confs, idxs = torch.max(probs, dim=-1)
+        except RuntimeError as exc:
+            if run_device != "cpu":
+                _log(f"Figure classifier runtime error on {run_device} ({exc}); falling back to CPU.")
+                run_device = "cpu"
+                classifier["device"] = "cpu"
+                model = model.to(device="cpu", dtype=torch.float32)
+                inputs = processor(images=chunk, return_tensors="pt").to("cpu")
+                with torch.inference_mode():
+                    logits = model(**inputs).logits
+                    probs = torch.softmax(logits, dim=-1)
+                    confs, idxs = torch.max(probs, dim=-1)
+            else:
+                raise
+        for idx_val, conf_val in zip(idxs.tolist(), confs.tolist()):
+            results.append((id2label.get(int(idx_val)), float(conf_val)))
+
+    if run_device in ("cuda", "mps"):
+        _empty_gpu_cache(torch, run_device)
+    return results
+
+
+def _is_classifier_boilerplate(label: str | None, conf: float, in_hf_band: bool) -> bool:
+    if not label:
+        return False
+    thresh = _ALWAYS_BOILERPLATE_THRESHOLDS.get(label)
+    if thresh is not None and conf >= thresh:
+        return True
+    if in_hf_band:
+        hf_thresh = _HF_ONLY_BOILERPLATE_THRESHOLDS.get(label)
+        if hf_thresh is not None and conf >= hf_thresh:
+            return True
+    return False
+
+
+def _find_boilerplate_section_image_indices(raw_md: str) -> set[int]:
+    """Return 0-based `<!-- image -->` indices appearing inside legal/boilerplate sections."""
+    indices: set[int] = set()
+    img_idx = 0
+    boilerplate_level: int | None = None
+
+    for line in raw_md.splitlines():
+        stripped = line.strip()
+        hm = re.match(r"^(#{1,6})\s+(.+?)\s*$", stripped)
+        if hm:
+            level = len(hm.group(1))
+            title = hm.group(2).strip()
+            if _BOILERPLATE_HEADING_RE.search(title):
+                if boilerplate_level is None or level < boilerplate_level:
+                    boilerplate_level = level
+            elif boilerplate_level is not None and level <= boilerplate_level:
+                boilerplate_level = None
+
+        count_in_line = len(re.findall(r"<!--\s*image\s*-->", line))
+        if count_in_line:
+            if boilerplate_level is not None:
+                for offset in range(count_in_line):
+                    indices.add(img_idx + offset)
+            img_idx += count_in_line
+
+    return indices
+
+
 def _encode_image_bytes(pil_img: Any, image_format: str, dpi: int) -> bytes:
     buf = io.BytesIO()
     if image_format == "webp":
@@ -390,27 +621,30 @@ def _extract_pictures_in_memory(
     dpi: int = 250,
     pad_pt: float = 4.0,
     image_format: str = "png",
-) -> list[dict[str, Any] | None]:
-    """Crop every meaningful PictureItem in RAM via pypdfium2 without touching disk.
+    classifier: dict[str, Any] | None = None,
+    batch_size: int = 16,
+) -> tuple[list[dict[str, Any] | None], int]:
+    """Crop PictureItems in RAM via pypdfium2 and classify boilerplate BEFORE PNG encoding.
 
-    Filters only degenerate line/rule artifacts (< 12 pt in either dimension).
-    Preserves header/footer band flags so repeated header/footer logos can be
-    omitted across pages while retaining all content images, graphs, and diagrams.
+    Omitted degenerate hairlines (< 12 pt) and classifier-flagged boilerplate images
+    are never encoded or written to disk. Surviving items keep their RGB PIL crop
+    only until cross-page repetition and boilerplate-section checks run, after which
+    unique surviving assets are encoded once.
     """
-    results: list[dict[str, Any] | None] = []
     pictures = getattr(doc, "pictures", None) or []
     if not pictures:
-        return results
+        return [], 0
 
+    results: list[dict[str, Any] | None] = [None] * len(pictures)
+    candidates: list[dict[str, Any]] = []
     scale = dpi / 72.0
     pdf = pdfium.PdfDocument(str(pdf_path))
     page_cache: dict[int, Any] = {}
 
     try:
-        for pic in pictures:
+        for pic_idx, pic in enumerate(pictures):
             prov_list = getattr(pic, "prov", None) or []
             if not prov_list:
-                results.append(None)
                 continue
 
             prov = prov_list[0]
@@ -418,7 +652,6 @@ def _extract_pictures_in_memory(
             bbox = prov.bbox
             page_meta = doc.pages.get(page_no)
             if page_meta is None or page_no < 1 or page_no > len(pdf):
-                results.append(None)
                 continue
 
             page_w = float(page_meta.size.width)
@@ -436,12 +669,11 @@ def _extract_pictures_in_memory(
             if y1 < y0:
                 y0, y1 = y1, y0
 
-            # Only drop degenerate hairlines/1px rules; keep all real icons, graphs, equations, figures
+            # Rule (a): drop degenerate hairlines / rules before rendering or encoding
             if (x1 - x0) < 12.0 or (y1 - y0) < 12.0:
-                results.append(None)
                 continue
 
-            in_hf_band = (y1 <= page_h * 0.12) or (y0 >= page_h * 0.88)
+            in_hf_band = (y1 <= page_h * _HF_BAND_RATIO) or (y0 >= page_h * (1.0 - _HF_BAND_RATIO))
 
             if page_no not in page_cache:
                 page_cache[page_no] = pdf[page_no - 1].render(scale=scale).to_pil()
@@ -456,12 +688,15 @@ def _extract_pictures_in_memory(
             py1 = min(img_h, int((y1 + pad_pt) * sy))
 
             if px1 <= px0 or py1 <= py0:
-                results.append(None)
                 continue
 
             cropped = pil_page.crop((px0, py0, px1, py1))
-            img_bytes = _encode_image_bytes(cropped, image_format=image_format, dpi=dpi)
-            img_hash = hashlib.sha256(img_bytes).hexdigest()[:12]
+            if cropped.mode != "RGB":
+                cropped = cropped.convert("RGB")
+
+            img_hash = hashlib.sha256(
+                f"{cropped.size[0]}x{cropped.size[1]}:".encode() + cropped.tobytes()
+            ).hexdigest()[:12]
 
             caption = ""
             try:
@@ -470,11 +705,12 @@ def _extract_pictures_in_memory(
             except Exception:
                 caption = ""
 
-            results.append(
+            candidates.append(
                 {
+                    "pic_idx": pic_idx,
                     "page_no": page_no,
                     "hash": img_hash,
-                    "bytes": img_bytes,
+                    "pil_img": cropped,
                     "caption": caption,
                     "in_hf_band": in_hf_band,
                     "ext": "webp" if image_format == "webp" else "png",
@@ -484,53 +720,94 @@ def _extract_pictures_in_memory(
         page_cache.clear()
         pdf.close()
 
-    return results
+    # Batch-classify in-memory crops before any PNG/WEBP encoding
+    cls_preds = _classify_figure_batch(
+        [c["pil_img"] for c in candidates],
+        classifier=classifier,
+        batch_size=min(16, max(1, batch_size)),
+    )
+    boilerplate_omitted = 0
+    for item, (cls_label, cls_conf) in zip(candidates, cls_preds):
+        if _is_classifier_boilerplate(cls_label, cls_conf, item["in_hf_band"]):
+            boilerplate_omitted += 1
+            item["pil_img"] = None
+            continue
+        item["cls_label"] = cls_label
+        item["cls_conf"] = cls_conf
+        results[item["pic_idx"]] = item
+
+    return results, boilerplate_omitted
 
 
 def _materialize_pictures(
     picture_items: list[dict[str, Any] | None],
     assets_dir: Path,
     n_pages: int,
+    dpi: int,
+    image_format: str,
     stats: DiskWriteStats,
-) -> tuple[list[str | None], int, int]:
-    """Deduplicate, omit repeated header/footer logos, and write unique assets once."""
-    # Identify repeatable header/footer logo hashes (same image in top/bottom band on >= 3 pages)
+    boilerplate_section_indices: set[int] | None = None,
+) -> tuple[list[str | None], int, int, int]:
+    """Deduplicate, omit repeated header/footer and boilerplate-section images, and write surviving assets."""
+    # Rule (d): repeated image in top/bottom 14% header/footer band across >= 2 pages
     hf_pages_by_hash: dict[str, set[int]] = defaultdict(set)
     for item in picture_items:
         if item and item["in_hf_band"]:
             hf_pages_by_hash[item["hash"]].add(item["page_no"])
 
-    logo_threshold = max(3, int(n_pages * 0.35)) if n_pages >= 3 else 999999
-    repeated_logo_hashes = {h for h, pages in hf_pages_by_hash.items() if len(pages) >= logo_threshold}
+    repeated_logo_hashes = {h for h, pages in hf_pages_by_hash.items() if len(pages) >= 2}
+    bp_indices = boilerplate_section_indices or set()
 
     links: list[str | None] = []
     saved_by_hash: dict[str, str] = {}
     figures_linked = 0
     logos_omitted = 0
+    boilerplate_omitted_here = 0
 
-    for item in picture_items:
+    for idx, item in enumerate(picture_items):
         if item is None:
             links.append(None)
             continue
         h = item["hash"]
         if item["in_hf_band"] and h in repeated_logo_hashes:
             logos_omitted += 1
+            boilerplate_omitted_here += 1
+            item["pil_img"] = None
             links.append(None)
             continue
+
+        # Rule (e): inside a boilerplate/legal/disclaimer section (preserve high-conf technical figures)
+        if idx in bp_indices:
+            cls_label = item.get("cls_label")
+            cls_conf = float(item.get("cls_conf", 0.0))
+            is_tech_figure = cls_label in _TECHNICAL_FIGURE_LABELS and cls_conf >= 0.65
+            if not is_tech_figure:
+                boilerplate_omitted_here += 1
+                item["pil_img"] = None
+                links.append(None)
+                continue
 
         if h in saved_by_hash:
             fname = saved_by_hash[h]
             stats.images_deduplicated += 1
         else:
             fname = f"fig_p{item['page_no']:02d}_{h}.{item['ext']}"
-            _write_bytes_if_changed(assets_dir / fname, item["bytes"], stats)
+            img_bytes = item.get("bytes")
+            if img_bytes is None:
+                pil_img = item.get("pil_img")
+                if pil_img is None:
+                    links.append(None)
+                    continue
+                img_bytes = _encode_image_bytes(pil_img, image_format=image_format, dpi=dpi)
+            _write_bytes_if_changed(assets_dir / fname, img_bytes, stats)
             saved_by_hash[h] = fname
 
+        item["pil_img"] = None
         label = item["caption"] if item["caption"] else f"Figure (p. {item['page_no']})"
         links.append(f"![{label}]({assets_dir.name}/{fname})")
         figures_linked += 1
 
-    return links, figures_linked, logos_omitted
+    return links, figures_linked, logos_omitted, boilerplate_omitted_here
 
 
 def _build_frontmatter_and_assemble(
@@ -542,6 +819,7 @@ def _build_frontmatter_and_assemble(
     formulas: int,
     figures: int,
     hf_removed: int,
+    boilerplate_images_omitted: int,
     ocr_used: bool,
     dpi: int,
     image_format: str,
@@ -588,6 +866,7 @@ def _build_frontmatter_and_assemble(
             f"formulas: {formulas}",
             f"figures: {figures}",
             f"header_footer_lines_removed: {hf_removed}",
+            f"boilerplate_images_omitted: {boilerplate_images_omitted}",
             f"ocr_used: {'true' if ocr_used else 'false'}",
             f"render_dpi: {dpi}",
             f'image_format: "{image_format}"',
@@ -617,6 +896,7 @@ def format_llm_markdown(
     ocr_used: bool,
     dpi: int,
     image_format: str,
+    boilerplate_images_omitted: int = 0,
 ) -> tuple[str, dict[str, int]]:
     text = normalize_symbols(raw_md)
     text = re.sub(r"\$\$([\s\S]+?)\$\$", _compact_latex_block, text)
@@ -736,6 +1016,7 @@ def format_llm_markdown(
         formulas=formula_count,
         figures=figs_linked,
         hf_removed=hf_removed,
+        boilerplate_images_omitted=boilerplate_images_omitted,
         ocr_used=ocr_used,
         dpi=dpi,
         image_format=image_format,
@@ -746,22 +1027,29 @@ def format_llm_markdown(
         "formulas": formula_count,
         "figures": figs_linked,
         "header_footer_lines_removed": hf_removed,
+        "boilerplate_images_omitted": boilerplate_images_omitted,
     }
     return final_md, metrics
 
 
 _FORMULA_GUARD_INSTALLED = False
+_FORMULA_TARGET_DEVICE = "auto"
 
 
-def _install_code_formula_guard(max_new_tokens: int = 512) -> None:
-    """Prevent CodeFormulaV2 from entering multi-thousand-token repetition loops on CPU."""
-    global _FORMULA_GUARD_INSTALLED
+def _install_code_formula_guard(max_new_tokens: int = 512, target_device: str = "auto") -> None:
+    """Prevent CodeFormulaV2 repetition loops and accelerate generation on GPU with CPU fallback.
+
+    Supports both:
+    - Legacy Docling `CodeFormulaModel`
+    - Docling 2.156+ `CodeFormulaVlmModel` backed by `TransformersVlmEngine`
+    """
+    global _FORMULA_GUARD_INSTALLED, _FORMULA_TARGET_DEVICE
+    _FORMULA_TARGET_DEVICE = (target_device or "auto").strip().lower()
     if _FORMULA_GUARD_INSTALLED:
         return
     _FORMULA_GUARD_INSTALLED = True
 
     import torch
-    from docling.models.stages.code_formula.code_formula_model import CodeFormulaModel
     from transformers import StoppingCriteria, StoppingCriteriaList
 
     class _RepeatStoppingCriteria(StoppingCriteria):
@@ -799,6 +1087,211 @@ def _install_code_formula_guard(max_new_tokens: int = 512) -> None:
                         break
             return all(self.done)
 
+    def _collect_eos_ids(tokenizer: Any) -> set[int]:
+        eos_ids: set[int] = set()
+        if tokenizer is None:
+            return eos_ids
+        raw_eos = getattr(tokenizer, "eos_token_id", None)
+        if isinstance(raw_eos, int) and raw_eos >= 0:
+            eos_ids.add(raw_eos)
+        elif isinstance(raw_eos, (list, tuple, set)):
+            for x in raw_eos:
+                if isinstance(x, int) and x >= 0:
+                    eos_ids.add(x)
+        try:
+            eou_id = tokenizer.convert_tokens_to_ids("<end_of_utterance>")
+            if isinstance(eou_id, int) and eou_id >= 0:
+                eos_ids.add(eou_id)
+        except Exception:
+            pass
+        return eos_ids
+
+    # 1. Patch Docling 2.156+ TransformersVlmEngine (used by CodeFormulaVlmModel)
+    try:
+        from docling.models.inference_engines.vlm.transformers_engine import TransformersVlmEngine
+
+        orig_vlm_init = TransformersVlmEngine.initialize
+        orig_vlm_predict_batch = TransformersVlmEngine.predict_batch
+
+        def _guarded_vlm_init(self: Any) -> None:
+            orig_vlm_init(self)
+            if self.vlm_model is None or getattr(self, "_reapmd_vlm_device_ready", False):
+                return
+            self._reapmd_vlm_device_ready = True
+            target_dev = _resolve_torch_device(_FORMULA_TARGET_DEVICE)
+            if target_dev in ("cuda", "mps"):
+                target_dtype = _preferred_gpu_dtype(torch, target_dev)
+                try:
+                    self.vlm_model = self.vlm_model.to(device=target_dev, dtype=target_dtype)
+                    self.device = target_dev
+                    _log(f"Accelerated CodeFormulaV2 (TransformersVlmEngine) on {target_dev} ({target_dtype})")
+                except RuntimeError as exc:
+                    _log(
+                        f"CodeFormulaV2 GPU move failed on {target_dev} ({exc}); "
+                        "falling back to CPU float32."
+                    )
+                    self.vlm_model = self.vlm_model.to(device="cpu", dtype=torch.float32)
+                    self.device = "cpu"
+                    _empty_gpu_cache(torch, target_dev)
+
+        def _guarded_vlm_predict_batch(self: Any, input_batch: Any) -> Any:
+            if not self._initialized:
+                self.initialize()
+            model = getattr(self, "vlm_model", None)
+            if model is None or not input_batch:
+                return orig_vlm_predict_batch(self, input_batch)
+
+            had_instance_gen = "generate" in getattr(model, "__dict__", {})
+            orig_instance_gen = model.__dict__.get("generate") if had_instance_gen else None
+            orig_generate = model.generate
+            active_dev = str(getattr(self, "device", "cpu"))
+
+            tokenizer = None
+            if hasattr(self, "_get_tokenizer"):
+                try:
+                    tokenizer = self._get_tokenizer()
+                except Exception:
+                    tokenizer = None
+            if tokenizer is None:
+                tokenizer = getattr(getattr(self, "processor", None), "tokenizer", None)
+            eos_ids = _collect_eos_ids(tokenizer)
+
+            def _wrapped_generate(*args: Any, **gen_kwargs: Any) -> Any:
+                nonlocal active_dev
+                active_dev = str(getattr(self, "device", "cpu"))
+                try:
+                    model_dtype = next(model.parameters()).dtype
+                except StopIteration:
+                    model_dtype = torch.float32
+
+                if "pixel_values" in gen_kwargs and torch.is_tensor(gen_kwargs["pixel_values"]):
+                    pv = gen_kwargs["pixel_values"]
+                    if pv.is_floating_point() and pv.dtype != model_dtype:
+                        gen_kwargs["pixel_values"] = pv.to(dtype=model_dtype)
+
+                # Enforce max_new_tokens cap to prevent runaway generation
+                gen_cfg = gen_kwargs.get("generation_config")
+                if gen_cfg is not None:
+                    cur_max = getattr(gen_cfg, "max_new_tokens", None)
+                    if cur_max is None or cur_max > max_new_tokens:
+                        gen_cfg.max_new_tokens = max_new_tokens
+                elif gen_kwargs.get("max_new_tokens", max_new_tokens + 1) > max_new_tokens:
+                    gen_kwargs["max_new_tokens"] = max_new_tokens
+
+                # Attach repetition-loop stopping criteria
+                input_ids = gen_kwargs.get("input_ids")
+                if torch.is_tensor(input_ids) and input_ids.ndim == 2:
+                    stopper = _RepeatStoppingCriteria(int(input_ids.shape[1]), eos_ids)
+                    sc_list = gen_kwargs.get("stopping_criteria")
+                    if sc_list is None:
+                        gen_kwargs["stopping_criteria"] = StoppingCriteriaList([stopper])
+                    else:
+                        gen_kwargs["stopping_criteria"] = StoppingCriteriaList([*sc_list, stopper])
+
+                try:
+                    return orig_generate(*args, **gen_kwargs)
+                except RuntimeError as exc:
+                    if active_dev != "cpu":
+                        prev_dev = active_dev
+                        _log(
+                            f"CodeFormulaV2 (TransformersVlmEngine) failed on {prev_dev} ({exc}); "
+                            "falling back to CPU float32."
+                        )
+                        self.vlm_model = model.to(device="cpu", dtype=torch.float32)
+                        self.device = "cpu"
+                        active_dev = "cpu"
+                        _empty_gpu_cache(torch, prev_dev)
+
+                        cpu_kwargs = {}
+                        for k, v in gen_kwargs.items():
+                            if torch.is_tensor(v):
+                                if k == "pixel_values" and v.is_floating_point():
+                                    cpu_kwargs[k] = v.to(device="cpu", dtype=torch.float32)
+                                else:
+                                    cpu_kwargs[k] = v.to(device="cpu")
+                            else:
+                                cpu_kwargs[k] = v
+                        return orig_generate(*args, **cpu_kwargs)
+                    raise
+
+            model.generate = _wrapped_generate
+            try:
+                return orig_vlm_predict_batch(self, input_batch)
+            finally:
+                if had_instance_gen:
+                    model.__dict__["generate"] = orig_instance_gen
+                else:
+                    model.__dict__.pop("generate", None)
+                if active_dev in ("cuda", "mps"):
+                    _empty_gpu_cache(torch, active_dev)
+
+        TransformersVlmEngine.initialize = _guarded_vlm_init  # type: ignore[method-assign]
+        TransformersVlmEngine.predict_batch = _guarded_vlm_predict_batch  # type: ignore[method-assign]
+    except ImportError:
+        pass
+
+    # 2. Patch legacy Docling CodeFormulaModel (for older Docling versions)
+    try:
+        from docling.models.stages.code_formula.code_formula_model import CodeFormulaModel
+    except ImportError:
+        return
+
+    def _prepare_formula_device(model_stage: Any) -> tuple[str, Any]:
+        if getattr(model_stage, "_reapmd_force_cpu", False):
+            return "cpu", torch.float32
+
+        if getattr(model_stage, "_reapmd_device_ready", False):
+            return model_stage._reapmd_run_device, model_stage._reapmd_run_dtype
+
+        run_device = _resolve_torch_device(_FORMULA_TARGET_DEVICE)
+        run_dtype = _preferred_gpu_dtype(torch, run_device)
+        if run_device in ("cuda", "mps"):
+            try:
+                model_stage._model = model_stage._model.to(device=run_device, dtype=run_dtype)
+                _log(f"CodeFormulaModel moved to {run_device} ({run_dtype})")
+            except RuntimeError as exc:
+                _log(f"CodeFormulaModel GPU move failed on {run_device} ({exc}); falling back to CPU float32.")
+                run_device = "cpu"
+                run_dtype = torch.float32
+                model_stage._reapmd_force_cpu = True
+                model_stage._model = model_stage._model.to(device="cpu", dtype=torch.float32)
+        else:
+            try:
+                first_param = next(model_stage._model.parameters())
+                if first_param.device.type != "cpu" or first_param.dtype != torch.float32:
+                    model_stage._model = model_stage._model.to(device="cpu", dtype=torch.float32)
+            except StopIteration:
+                pass
+
+        model_stage._reapmd_device_ready = True
+        model_stage._reapmd_run_device = run_device
+        model_stage._reapmd_run_dtype = run_dtype
+        return run_device, run_dtype
+
+    def _run_generate(
+        model_stage: Any,
+        prompts: list[str],
+        images: list[Any],
+        run_device: str,
+        run_dtype: Any,
+        eos_ids: set[int],
+    ) -> tuple[Any, int, list[bool] | None]:
+        inputs = model_stage._processor(text=prompts, images=images, return_tensors="pt").to(run_device)
+        if run_dtype != torch.float32 and "pixel_values" in inputs:
+            inputs["pixel_values"] = inputs["pixel_values"].to(dtype=run_dtype)
+        prompt_len = inputs.input_ids.shape[1]
+        stopper = StoppingCriteriaList([_RepeatStoppingCriteria(prompt_len, eos_ids)])
+        cap = min(max_new_tokens, max(32, model_stage._model_max_length - prompt_len))
+        with torch.inference_mode():
+            generated_ids = model_stage._model.generate(
+                **inputs,
+                max_new_tokens=cap,
+                use_cache=True,
+                do_sample=False,
+                stopping_criteria=stopper,
+            )
+        return generated_ids, prompt_len, stopper[0].repeated
+
     def _guarded_call(self: Any, doc: Any, element_batch: Any) -> Any:
         if not self.enabled:
             for el in element_batch:
@@ -814,26 +1307,33 @@ def _install_code_formula_guard(max_new_tokens: int = 512) -> None:
             images.append(el.image)
 
         prompts = [self._get_prompt(lbl) for lbl in labels]
-        inputs = self._processor(text=prompts, images=images, return_tensors="pt").to(self.device)
-        prompt_len = inputs.input_ids.shape[1]
-        eos_id = getattr(self._processor.tokenizer, "eos_token_id", None)
-        eou_id = self._processor.tokenizer.convert_tokens_to_ids("<end_of_utterance>")
-        eos_ids = {x for x in (eos_id, eou_id) if isinstance(x, int) and x >= 0}
-        stopper = StoppingCriteriaList([_RepeatStoppingCriteria(prompt_len, eos_ids)])
-        cap = min(max_new_tokens, max(32, self._model_max_length - prompt_len))
+        eos_ids = _collect_eos_ids(getattr(self._processor, "tokenizer", None))
 
-        with torch.inference_mode():
-            generated_ids = self._model.generate(
-                **inputs,
-                max_new_tokens=cap,
-                use_cache=True,
-                do_sample=False,
-                stopping_criteria=stopper,
+        run_device, run_dtype = _prepare_formula_device(self)
+        try:
+            generated_ids, prompt_len, repeated_raw = _run_generate(
+                self, prompts, images, run_device, run_dtype, eos_ids
             )
+            if run_device in ("cuda", "mps"):
+                _empty_gpu_cache(torch, run_device)
+        except RuntimeError as exc:
+            if run_device != "cpu":
+                _log(f"CodeFormulaModel failed on {run_device} ({exc}); retrying on CPU float32.")
+                self._reapmd_force_cpu = True
+                self._reapmd_run_device = "cpu"
+                self._reapmd_run_dtype = torch.float32
+                self._reapmd_device_ready = True
+                self._model = self._model.to(device="cpu", dtype=torch.float32)
+                _empty_gpu_cache(torch, run_device)
+                generated_ids, prompt_len, repeated_raw = _run_generate(
+                    self, prompts, images, "cpu", torch.float32, eos_ids
+                )
+            else:
+                raise
 
         outputs = self._processor.batch_decode(generated_ids[:, prompt_len:], skip_special_tokens=False)
         outputs = self._post_process(outputs)
-        repeated_flags = stopper[0].repeated or [False] * len(elements)
+        repeated_flags = repeated_raw or [False] * len(elements)
 
         for item, output, was_rep in zip(elements, outputs, repeated_flags):
             if was_rep:
@@ -847,15 +1347,26 @@ def _install_code_formula_guard(max_new_tokens: int = 512) -> None:
     CodeFormulaModel.__call__ = _guarded_call  # type: ignore[method-assign]
 
 
-def _build_converter(models_dir: Path, do_ocr: bool, num_threads: int = 4) -> DocumentConverter:
-    _install_code_formula_guard()
+def _build_converter(
+    models_dir: Path,
+    do_ocr: bool,
+    num_threads: int = 4,
+    device: str = "auto",
+    batch_size: int = 16,
+) -> DocumentConverter:
+    _install_code_formula_guard(target_device=device)
+    acc_device = _resolve_accelerator_device(device)
+    bs = max(1, int(batch_size))
     opts = PdfPipelineOptions(
         artifacts_path=str(models_dir),
         do_ocr=do_ocr,
         do_table_structure=True,
         do_formula_enrichment=True,
         generate_picture_images=False,
-        accelerator_options=AcceleratorOptions(num_threads=num_threads),
+        layout_batch_size=bs,
+        table_batch_size=bs,
+        ocr_batch_size=bs,
+        accelerator_options=AcceleratorOptions(num_threads=num_threads, device=acc_device),
     )
     opts.table_structure_options.mode = TableFormerMode.ACCURATE
     opts.table_structure_options.do_cell_matching = True
@@ -889,20 +1400,37 @@ def _pdf_page_count_and_needs_ocr(pdf_path: Path, sample_limit: int = 10) -> tup
 _WORKER_STATE: dict[str, Any] = {}
 
 
-def _init_worker(models_dir_str: str, num_threads: int) -> None:
+def _init_worker(models_dir_str: str, num_threads: int, device: str = "auto", batch_size: int = 16) -> None:
     t0 = time.time()
     _WORKER_STATE["models_dir"] = Path(models_dir_str)
     _WORKER_STATE["num_threads"] = num_threads
-    _WORKER_STATE["conv_fast"] = _build_converter(Path(models_dir_str), do_ocr=False, num_threads=num_threads)
+    _WORKER_STATE["device"] = device
+    _WORKER_STATE["batch_size"] = max(1, int(batch_size))
+    _WORKER_STATE["fig_cls_loaded"] = False
+    _WORKER_STATE["fig_cls"] = None
+    _WORKER_STATE["conv_fast"] = _build_converter(
+        Path(models_dir_str),
+        do_ocr=False,
+        num_threads=num_threads,
+        device=device,
+        batch_size=batch_size,
+    )
     _WORKER_STATE["conv_ocr"] = None
-    _log(f"Worker ready (pid={os.getpid()}, threads={num_threads}, loaded in {time.time() - t0:.1f}s)")
+    _log(
+        f"Worker ready (pid={os.getpid()}, device={device}, batch={batch_size}, "
+        f"threads={num_threads}, loaded in {time.time() - t0:.1f}s)"
+    )
 
 
 def _get_worker_converter(use_ocr: bool) -> DocumentConverter:
     if use_ocr:
         if _WORKER_STATE.get("conv_ocr") is None:
             _WORKER_STATE["conv_ocr"] = _build_converter(
-                _WORKER_STATE["models_dir"], do_ocr=True, num_threads=_WORKER_STATE["num_threads"]
+                _WORKER_STATE["models_dir"],
+                do_ocr=True,
+                num_threads=_WORKER_STATE["num_threads"],
+                device=_WORKER_STATE.get("device", "auto"),
+                batch_size=_WORKER_STATE.get("batch_size", 16),
             )
         return _WORKER_STATE["conv_ocr"]
     return _WORKER_STATE["conv_fast"]
@@ -945,51 +1473,75 @@ def _convert_single_pdf(
 
         ocr_used = needs_ocr
         conv = _get_worker_converter(needs_ocr)
+        fig_cls = _get_worker_figure_classifier()
+        cls_batch_size = int(_WORKER_STATE.get("batch_size", 16))
 
-        def _run_all_chunks(active_conv: DocumentConverter) -> tuple[str, list[dict[str, Any] | None]]:
+        def _run_all_chunks(active_conv: DocumentConverter) -> tuple[str, list[dict[str, Any] | None], int]:
             if n_pages <= chunk_size or n_pages == 0:
                 res = active_conv.convert(str(pdf_path))
                 raw = res.document.export_to_markdown(page_break_placeholder=f"\n\n{PAGE_TOKEN}\n\n")
-                pics = _extract_pictures_in_memory(
-                    res.document, pdf_path, dpi=dpi, image_format=image_format
+                pics, bp_omitted = _extract_pictures_in_memory(
+                    res.document,
+                    pdf_path,
+                    dpi=dpi,
+                    image_format=image_format,
+                    classifier=fig_cls,
+                    batch_size=cls_batch_size,
                 )
                 del res
                 gc.collect()
-                return raw, pics
+                return raw, pics, bp_omitted
 
             md_parts: list[str] = []
             all_pics: list[dict[str, Any] | None] = []
+            total_bp_omitted = 0
             total_chunks = (n_pages + chunk_size - 1) // chunk_size
             for c_idx, start_p in enumerate(range(1, n_pages + 1, chunk_size), start=1):
                 end_p = min(n_pages, start_p + chunk_size - 1)
                 tc = time.time()
                 res = active_conv.convert(str(pdf_path), page_range=(start_p, end_p))
                 md_parts.append(res.document.export_to_markdown(page_break_placeholder=f"\n\n{PAGE_TOKEN}\n\n"))
-                chunk_pics = _extract_pictures_in_memory(
-                    res.document, pdf_path, dpi=dpi, image_format=image_format
+                chunk_pics, chunk_bp = _extract_pictures_in_memory(
+                    res.document,
+                    pdf_path,
+                    dpi=dpi,
+                    image_format=image_format,
+                    classifier=fig_cls,
+                    batch_size=cls_batch_size,
                 )
                 all_pics.extend(chunk_pics)
+                total_bp_omitted += chunk_bp
                 del res
                 gc.collect()
                 _log(
                     f"{prefix}{pdf_path.name}: chunk {c_idx}/{total_chunks} "
                     f"(p.{start_p}-{end_p}) in {time.time() - tc:.1f}s"
                 )
-            return f"\n\n{PAGE_TOKEN}\n\n".join(md_parts), all_pics
+            return f"\n\n{PAGE_TOKEN}\n\n".join(md_parts), all_pics, total_bp_omitted
 
-        raw_md, pic_items = _run_all_chunks(conv)
+        raw_md, pic_items, cls_bp_omitted = _run_all_chunks(conv)
 
         # Safety-net RapidOCR fallback if native text yielded < 150 chars/page
         if not needs_ocr and len(raw_md.strip()) / max(1, n_pages) < 150:
             _log(f"{prefix}{pdf_path.name}: low text density (<150 chars/p), retrying with RapidOCR")
             conv_ocr = _get_worker_converter(True)
-            raw_ocr, pics_ocr = _run_all_chunks(conv_ocr)
+            raw_ocr, pics_ocr, cls_bp_ocr = _run_all_chunks(conv_ocr)
             if len(raw_ocr.strip()) > len(raw_md.strip()):
-                raw_md, pic_items = raw_ocr, pics_ocr
+                raw_md, pic_items, cls_bp_omitted = raw_ocr, pics_ocr, cls_bp_ocr
                 ocr_used = True
 
+        bp_section_indices = _find_boilerplate_section_image_indices(raw_md)
         assets_dir = out_md.parent / f"{out_md.stem}_assets"
-        pic_links, _, logos_omitted = _materialize_pictures(pic_items, assets_dir, n_pages, stats)
+        pic_links, _, logos_omitted, post_bp_omitted = _materialize_pictures(
+            pic_items,
+            assets_dir,
+            n_pages,
+            dpi=dpi,
+            image_format=image_format,
+            stats=stats,
+            boilerplate_section_indices=bp_section_indices,
+        )
+        total_boilerplate_omitted = cls_bp_omitted + post_bp_omitted
 
         final_md, metrics = format_llm_markdown(
             raw_md=raw_md,
@@ -1000,6 +1552,7 @@ def _convert_single_pdf(
             ocr_used=ocr_used,
             dpi=dpi,
             image_format=image_format,
+            boilerplate_images_omitted=total_boilerplate_omitted,
         )
 
         _write_bytes_if_changed(out_md, final_md.encode("utf-8"), stats)
@@ -1008,7 +1561,7 @@ def _convert_single_pdf(
             f"{prefix}Finished {pdf_path.name} in {dt}s "
             f"({metrics['pages']}p, {metrics['tables']} tbl, {metrics['formulas']} eq, "
             f"{metrics['figures']} fig, {metrics['header_footer_lines_removed']} hf, "
-            f"{stats.bytes_written / 1024:.1f} KB written)"
+            f"{total_boilerplate_omitted} bp_img, {stats.bytes_written / 1024:.1f} KB written)"
         )
         return {
             "pdf": str(pdf_path),
@@ -1018,6 +1571,7 @@ def _convert_single_pdf(
             "seconds": dt,
             "ocr_used": ocr_used,
             "logos_omitted": logos_omitted,
+            "boilerplate_images_omitted": total_boilerplate_omitted,
             "bytes_written": stats.bytes_written,
             "write_ops": stats.write_ops,
             "files_skipped_unchanged": stats.files_skipped_unchanged,
@@ -1062,10 +1616,12 @@ def convert_batch(
     pairs: list[tuple[Path, Path]],
     models_dir: Path,
     dpi: int = 250,
-    chunk_size: int = 12,
+    chunk_size: int = 24,
     image_format: str = "png",
     workers: int = 0,
     force: bool = False,
+    device: str = "auto",
+    batch_size: int = 16,
 ) -> list[dict[str, Any]]:
     """Convert a batch of (pdf_path, out_md_path) pairs offline."""
     if not pairs:
@@ -1099,11 +1655,11 @@ def convert_batch(
     _log(
         f"Queued {len(pending_indices)} pending PDF(s) "
         f"({len(pairs) - len(pending_indices)} skipped unchanged) "
-        f"across {resolved_workers} worker(s)"
+        f"across {resolved_workers} worker(s) (device={device}, batch={batch_size}, chunk={chunk_size})"
     )
 
     if resolved_workers <= 1:
-        _init_worker(str(models_dir), max(4, cores // 2))
+        _init_worker(str(models_dir), max(4, cores // 2), device=device, batch_size=batch_size)
         for seq, orig_idx in enumerate(pending_indices, start=1):
             p, m = pairs[orig_idx]
             ordered_results[orig_idx] = _convert_single_pdf(
@@ -1129,7 +1685,7 @@ def convert_batch(
         max_workers=resolved_workers,
         mp_context=ctx,
         initializer=_init_worker,
-        initargs=(str(models_dir), threads_per_worker),
+        initargs=(str(models_dir), threads_per_worker, device, batch_size),
     ) as pool:
         task_payloads = [
             (str(p), str(m), dpi, chunk_size, image_format, force, f"[{seq}/{len(indexed_tasks)}]")

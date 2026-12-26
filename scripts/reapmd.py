@@ -14,6 +14,7 @@ import argparse
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -49,6 +50,13 @@ def _ensure_docling_runtime() -> None:
     env["REAPMD_REEXEC"] = "1"
     env.setdefault("HF_HUB_OFFLINE", "1")
     env.setdefault("TRANSFORMERS_OFFLINE", "1")
+    if os.name == "nt":
+        raise SystemExit(
+            subprocess.call(
+                [str(docling_py), str(Path(__file__).resolve()), *sys.argv[1:]],
+                env=env,
+            )
+        )
     os.execve(str(docling_py), [str(docling_py), str(Path(__file__).resolve()), *sys.argv[1:]], env)
 
 
@@ -120,6 +128,8 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         image_format=args.image_format,
         workers=args.workers,
         force=args.force,
+        device=args.device,
+        batch_size=args.batch_size,
     )
     elapsed = round(time.time() - t0, 2)
 
@@ -173,6 +183,8 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
         image_format=args.image_format,
         workers=args.workers,
         force=args.force,
+        device=args.device,
+        batch_size=args.batch_size,
     )
     pass1_sec = round(time.time() - t0, 2)
 
@@ -186,6 +198,8 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
         image_format=args.image_format,
         workers=args.workers,
         force=False,
+        device=args.device,
+        batch_size=args.batch_size,
     )
     pass2_sec = round(time.time() - t1, 3)
 
@@ -196,6 +210,7 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     total_figures = sum(r.get("figures", 0) for r in ok1)
     total_hf = sum(r.get("header_footer_lines_removed", 0) for r in ok1)
     total_logos = sum(r.get("logos_omitted", 0) for r in ok1)
+    total_boilerplate = sum(r.get("boilerplate_images_omitted", 0) for r in ok1)
     total_dedup = sum(r.get("images_deduplicated", 0) for r in ok1)
     total_bytes1 = sum(r.get("bytes_written", 0) for r in pass1)
     total_ops1 = sum(r.get("write_ops", 0) for r in pass1)
@@ -213,6 +228,7 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
             "figures": total_figures,
             "header_footer_lines_removed": total_hf,
             "repeated_logos_omitted": total_logos,
+            "boilerplate_images_omitted": total_boilerplate,
             "images_deduplicated": total_dedup,
             "wall_seconds": pass1_sec,
             "pages_per_sec": round(total_pages / pass1_sec, 2) if pass1_sec > 0 else 0.0,
@@ -254,7 +270,9 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--models", type=str, default=None, help="Override local Docling models directory")
         p.add_argument("--dpi", type=int, default=250, help="Render DPI for cropped figures/graphs (default: 250)")
         p.add_argument("--image-format", choices=("png", "webp"), default="png", help="Asset image format (default: png)")
-        p.add_argument("--chunk-size", type=int, default=12, help="Max pages per Docling convert() call (default: 12)")
+        p.add_argument("--chunk-size", type=int, default=24, help="Max pages per Docling convert() call (default: 24)")
+        p.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto", help="Compute device (default: auto)")
+        p.add_argument("--batch-size", type=int, default=16, help="Layout/table/OCR/classifier batch size (default: 16)")
         p.add_argument("--workers", type=int, default=0, help="Parallel worker processes (0 = auto)")
         p.add_argument("--force", action="store_true", help="Reconvert even when input SHA-256 is unchanged")
         p.add_argument("--dry-run", action="store_true", help="List planned conversions without writing files")

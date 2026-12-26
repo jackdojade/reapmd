@@ -7,7 +7,7 @@ description: >-
 
 # reapmd Offline PDF-to-Markdown Tool
 
-Use this tool to change PDF files into clean Markdown for LLM input. Operate all steps locally without internet access.
+Use this tool to change PDF files into clean Markdown for LLM input. Operate all steps locally on macOS, Linux, or Windows without internet access.
 
 ## Workspace Folders
 
@@ -42,7 +42,7 @@ To change one PDF file, set `--input` to that file path:
 python3 scripts/reapmd.py export --input ./input/example.pdf --output ./output/example.md
 ```
 
-Use `--dry-run` to show planned files without disk writes. Use `--force` to change unchanged files again.
+Use `--dry-run` to show planned files without disk writes. Use `--force` to change unchanged files again. Use `--device auto` for GPU acceleration (CUDA, MPS, or CPU fallback).
 
 ### 3. Operate the Benchmark
 
@@ -60,7 +60,7 @@ Examine each output Markdown file in `./output`:
 
 1. Read the YAML frontmatter for page, table, formula, and figure counts.
 2. Make sure that `toc` line ranges agree with section headings.
-3. Make sure that repeatable page headers and footers do not show in body text.
+3. Make sure that repeatable page headers, footers, and boilerplate images do not show in body text.
 4. Make sure that all embedded images, graphs, and equations show in the Markdown or in `<stem>_assets/`.
 
 ## Related Documents

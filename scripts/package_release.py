@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VERSION = "1.0.0"
+DEFAULT_VERSION = "1.1.0"
 
 INCLUDE_FILES = (
     "LICENSE",
@@ -57,7 +57,7 @@ def build_release_zip(version: str = DEFAULT_VERSION) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build portable reapmd deployment zip in ./release/.")
-    parser.add_argument("--version", default=DEFAULT_VERSION, help="Release version string (default: 1.0.0)")
+    parser.add_argument("--version", default=DEFAULT_VERSION, help="Release version string (default: 1.1.0)")
     args = parser.parse_args()
     build_release_zip(version=args.version)
     return 0

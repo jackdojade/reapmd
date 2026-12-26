@@ -10,7 +10,7 @@ Deploy `reapmd` on macOS, Linux, or Windows for offline PDF-to-Markdown output.
 
 ## Online Machine Setup (One-Time Preparation)
 
-1. Decompress the release archive from `./release/reapmd-v1.0.0.zip`.
+1. Decompress the release archive from `./release/reapmd-v1.1.0.zip`.
 2. Open a terminal in the target folder.
 3. Operate the setup script to install dependencies and cache models:
 
@@ -24,10 +24,10 @@ python3 scripts/setup.py --prefetch-models
 python3 scripts/reapmd.py check-offline
 ```
 
-5. Install the skill symlinks for Antigravity, Codex, and Claude Code:
+5. Install the skill on macOS, Linux, or Windows for Antigravity, Codex, and Claude Code:
 
 ```bash
-./scripts/install.sh
+python3 scripts/install.py
 ```
 
 ## Air-Gapped Machine Deployment
@@ -40,8 +40,8 @@ Use this procedure to deploy `reapmd` on a machine without internet access.
 python3 scripts/setup.py --export-models ./release/reapmd-models.tar.gz
 ```
 
-2. Copy `./release/reapmd-v1.0.0.zip`, `./release/reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
-3. Decompress `reapmd-v1.0.0.zip` on the target machine.
+2. Copy `./release/reapmd-v1.1.0.zip`, `./release/reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
+3. Decompress `reapmd-v1.1.0.zip` on the target machine.
 4. Install Python dependencies from the local wheel cache into `.venv`.
 5. Import the offline model bundle:
 
@@ -63,4 +63,4 @@ Operate the release script from the repository root:
 python3 scripts/package_release.py
 ```
 
-The script writes a compact archive to `./release/reapmd-v1.0.0.zip`. The archive does not include `./input/`, `./output/`, or confidential files.
+The script writes a compact archive to `./release/reapmd-v1.1.0.zip`. The archive does not include `./input/`, `./output/`, or confidential files.

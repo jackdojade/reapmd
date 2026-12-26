@@ -5,8 +5,9 @@
 ## Key Features
 
 - **LLM-optimized Markdown**: YAML frontmatter includes page, table, formula, and figure counts, plus a line-indexed `toc` for fast section jumps.
-- **No omitted images, graphs, or equations**: `pypdfium2` crops all diagrams and graphs at 250 DPI in RAM, and `CodeFormulaV2` exports LaTeX equations.
-- **Automatic header and footer omission**: Cross-page spatial analysis removes repeatable header lines, footer lines, page numbers, and duplicate header logos.
+- **GPU and parallel speed**: Automatic CUDA, MPS, and XPU acceleration speeds up layout, tables, and `CodeFormulaV2` (`float16` or `bfloat16`) with CPU fallback.
+- **No omitted technical figures or equations**: `pypdfium2` crops diagrams and graphs at 250 DPI in RAM, and `CodeFormulaV2` exports LaTeX equations.
+- **Boilerplate removal**: Cross-page spatial analysis and `DocumentFigureClassifier` remove repeatable headers, footers, page numbers, vendor logos, QR codes, barcodes, and legal-section icons.
 - **Minimal disk writes**: In-memory image work, SHA-256 content-hash skip cache, image deduplication, and write-if-changed logic decrease SSD and HDD wear.
 - **100% offline**: Local model caches and `HF_HUB_OFFLINE=1` prevent all network traffic.
 
@@ -24,7 +25,7 @@
 
 - `input/`: Source PDF files (not stored in Git).
 - `output/`: Output Markdown files and asset folders (not stored in Git).
-- `scripts/`: Converter (`converter.py`), CLI (`reapmd.py`), runtime (`runtime.py`), setup (`setup.py`), release packager (`package_release.py`), and skill installer (`install.sh`).
+- `scripts/`: Converter (`converter.py`), CLI (`reapmd.py`), runtime (`runtime.py`), setup (`setup.py`), release packager (`package_release.py`), and OS-agnostic skill installer (`install.py`).
 - `release/`: Portable deployment archives.
 - [Deployment Instructions](./references/deployment.md): Online and air-gapped deployment guide.
 
@@ -48,10 +49,10 @@ python3 scripts/reapmd.py check-offline
 python3 scripts/reapmd.py export --input ./input --output ./output
 ```
 
-4. Install the skill symlinks for Antigravity, Codex, and Claude Code:
+4. Install the skill on macOS, Linux, or Windows for Antigravity, Codex, and Claude Code:
 
 ```bash
-./scripts/install.sh
+python3 scripts/install.py
 ```
 
 For air-gapped machines without internet access, read [Deployment Instructions](./references/deployment.md).
@@ -78,9 +79,24 @@ Analysis of the prior `schematic-analysis` tool gave these design improvements:
 - **Clean glyph symbols**: Added `/Cxxxx` and HTML entity normalization so no raw glyph codes stay in the output.
 - **Lower disk wear**: Added SHA-256 skip cache, in-RAM PNG optimization, image deduplication, and write-if-changed logic.
 
-## Benchmark Results (23 Technical PDFs, 675 Pages)
+## Benchmark Results
 
-Benchmark platform: Apple M1 Pro (16 GB RAM, CPU-only, 2 workers, 250 DPI PNG).
+### 5-PDF Representative Batch (v1.0.0 vs v1.1.0)
+
+Benchmark platform: Apple M1 Pro (16 GB RAM, MPS GPU, 2 workers, batch 16, 250 DPI PNG).
+
+| Document Type (Pages) | v1.0.0 Time | v1.1.0 Time | Speedup | Boilerplate Images Omitted |
+| :--- | :--- | :--- | :--- | :--- |
+| Equation-heavy datasheet (48p, 10 eq) | 392.07 s | 90.45 s | 4.33x | 50 |
+| Technical application note (69p, 12 eq) | 484.10 s | 107.18 s | 4.52x | 69 |
+| Large component catalog (106p, 102 tbl) | 356.94 s | 323.10 s | 1.10x | 77 |
+| Small-signal datasheet (14p, 40 fig) | 24.18 s | 24.51 s | 0.99x | 13 |
+| Vector CAD drawing (7p, 156 hf lines) | 25.49 s | 26.20 s | 0.97x | 0 |
+| **5-PDF Batch Total (242p)** | **1,282.78 s worker** | **571.44 s worker (328.29 s wall)** | **2.24x** | **209 omitted, 334 kept** |
+
+Pass 2 unchanged re-run skipped all 5 PDFs in 0.021 s with 0 bytes written and 0 disk write operations.
+
+### Full 23-PDF Corpus (675 Pages)
 
 | Metric | Reference Tool (`schematic-analysis`) | `reapmd` (This Repo) |
 | :--- | :--- | :--- |
