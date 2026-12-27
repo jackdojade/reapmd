@@ -22,25 +22,30 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.9 (launcher compatibility)
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.9"
-
-      - name: Compile thin launcher and utility scripts on Python 3.9
-        run: |
-          python3 -m py_compile \
-            scripts/__init__.py \
-            scripts/reapmd.py \
-            scripts/runtime.py \
-            scripts/setup.py \
-            scripts/install.py \
-            scripts/package_release.py
-
       - name: Set up Python 3.10 (runtime compatibility)
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
+
+      - name: Check Python 3.9 syntax for thin launcher and utility scripts
+        run: |
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+
+          launchers = (
+              "scripts/__init__.py",
+              "scripts/reapmd.py",
+              "scripts/runtime.py",
+              "scripts/setup.py",
+              "scripts/install.py",
+              "scripts/package_release.py",
+          )
+          for rel in launchers:
+              src = Path(rel).read_text(encoding="utf-8")
+              ast.parse(src, filename=rel, feature_version=(3, 9))
+          print(f"Python 3.9 grammar OK for {len(launchers)} launcher/utility scripts.")
+          PY
 
       - name: Compile all Python scripts on Python 3.10
         run: python3 -m compileall -q scripts
