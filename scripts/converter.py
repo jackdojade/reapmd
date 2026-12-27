@@ -331,6 +331,185 @@ _MATH_ONLY_IN_TEXT_RE = re.compile(
     r"rightarrow|leftarrow|infty|partial|nabla|forall|exists|mathbb|mathcal|mathrm|mathbf|left|right|S)\b"
 )
 
+_KATEX_SAFE_MACROS: frozenset[str] = frozenset({
+    # Greek
+    "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "vartheta",
+    "iota", "kappa", "varkappa", "lambda", "mu", "nu", "xi", "pi", "varpi", "rho", "varrho",
+    "sigma", "varsigma", "tau", "upsilon", "phi", "varphi", "chi", "psi", "omega",
+    "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
+    # Operators & functions
+    "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "coth",
+    "exp", "log", "ln", "lg", "lim", "limsup", "liminf", "sup", "inf", "max", "min", "arg", "deg", "det",
+    "dim", "gcd", "hom", "ker", "Pr", "mod", "bmod", "pmod", "pod", "operatorname", "limits", "nolimits",
+    # Big ops, fractions, roots
+    "frac", "dfrac", "tfrac", "cfrac", "binom", "dbinom", "tbinom", "sqrt", "sum", "prod", "coprod",
+    "int", "iint", "iiint", "oint", "bigcup", "bigcap", "bigsqcup", "bigvee", "bigwedge", "bigoplus",
+    "bigotimes", "bigodot", "biguplus",
+    # Relations & arrows
+    "leq", "le", "leqslant", "geq", "ge", "geqslant", "neq", "ne", "equiv", "approx", "sim", "simeq", "cong",
+    "propto", "ll", "gg", "subset", "supset", "subseteq", "supseteq", "nsubseteq", "nsupseteq", "subsetneq",
+    "supsetneq", "in", "notin", "ni", "owns", "prec", "succ", "preceq", "succeq", "vdash", "dashv", "models",
+    "perp", "parallel", "mid", "nmid", "asymp", "doteq", "triangleq", "lesssim", "gtrsim", "lessgtr", "gtrless",
+    "to", "rightarrow", "leftarrow", "leftrightarrow", "Rightarrow", "Leftarrow", "Leftrightarrow",
+    "longrightarrow", "longleftarrow", "longleftrightarrow", "Longrightarrow", "Longleftarrow",
+    "Longleftrightarrow", "mapsto", "longmapsto", "hookrightarrow", "hookleftarrow", "uparrow", "downarrow",
+    "updownarrow", "Uparrow", "Downarrow", "nearrow", "searrow", "swarrow", "nwarrow", "iff", "implies",
+    "impliedby", "rightleftharpoons", "rightharpoonup", "rightharpoondown", "leftharpoonup", "leftharpoondown",
+    "xrightarrow", "xleftarrow", "xleftrightarrow", "xRightarrow", "xLeftarrow", "xLeftrightarrow",
+    "xhookrightarrow", "xhookleftarrow", "xmapsto", "xrightleftharpoons", "xleftrightharpoons",
+    "leadsto", "rightsquigarrow", "twoheadrightarrow", "twoheadleftarrow", "rightarrowtail", "leftarrowtail",
+    "looparrowright", "looparrowleft", "curvearrowleft", "curvearrowright", "circlearrowleft", "circlearrowright",
+    "multimap", "upharpoonleft", "upharpoonright", "downharpoonleft", "downharpoonright", "restriction",
+    "upuparrows", "downdownarrows", "rightrightarrows", "leftleftarrows", "leftrightarrows", "rightleftarrows",
+    "Lleftarrow", "Rrightarrow", "nrightarrow", "nleftarrow", "nleftrightarrow", "nRightarrow", "nLeftarrow",
+    "nLeftrightarrow", "nless", "ngtr", "nleq", "ngeq", "nleqslant", "ngeqslant", "lneq", "gneq", "lneqq",
+    "gneqq", "lvertneqq", "gvertneqq", "lnapprox", "gnapprox", "lnsim", "gnsim", "leqq", "geqq",
+    "eqslantless", "eqslantgtr", "lll", "ggg", "lessdot", "gtrdot", "lesseqgtr", "gtreqless", "lesseqqgtr",
+    "gtreqqless", "preccurlyeq", "succcurlyeq", "curlyeqprec", "curlyeqsucc", "precsim", "succsim",
+    "precnsim", "succnsim", "precapprox", "succapprox", "precnapprox", "succnapprox", "nprec", "nsucc",
+    "npreceq", "nsucceq", "precneqq", "succneqq", "subseteqq", "supseteqq", "subsetneqq", "supsetneqq",
+    "varsubsetneq", "varsupsetneq", "varsubsetneqq", "varsupsetneqq", "nsubseteqq", "nsupseteqq",
+    "between", "pitchfork", "backepsilon", "shortmid", "shortparallel", "nshortmid", "nshortparallel",
+    "nparallel", "nvdash", "nvDash", "nVdash", "nVDash", "vDash", "Vdash", "Vvdash", "therefore", "because",
+    "bumpeq", "Bumpeq", "circeq", "eqcirc", "fallingdotseq", "risingdotseq", "approxeq", "backsim",
+    "backsimeq", "thicksim", "thickapprox", "nsim", "ncong", "sqsubset", "sqsupset", "sqsubseteq", "sqsupseteq",
+    "Subset", "Supset",
+    # Binary ops & symbols
+    "times", "cdot", "cdots", "ldots", "vdots", "ddots", "dots", "pm", "mp", "div", "ast", "star", "circ",
+    "bullet", "cup", "cap", "uplus", "sqcap", "sqcup", "vee", "wedge", "setminus", "smallsetminus", "wr",
+    "diamond", "oplus", "ominus", "otimes", "oslash", "odot", "dagger", "ddagger", "amalg", "land", "lor",
+    "lnot", "neg", "forall", "exists", "nexists", "emptyset", "varnothing", "infty", "nabla", "partial",
+    "ell", "hbar", "imath", "jmath", "wp", "Re", "Im", "aleph", "beth", "angle", "measuredangle",
+    "sphericalangle", "triangle", "square", "blacksquare", "Box", "Diamond", "lozenge", "clubsuit",
+    "diamondsuit", "heartsuit", "spadesuit", "flat", "natural", "sharp", "prime", "backprime", "surd",
+    "top", "bot", "checkmark", "degree", "colon", "quad", "qquad", "enspace", "thinspace", "medspace",
+    "thickspace", "negthinspace", "hspace", "vspace", "phantom", "hphantom", "vphantom", "smash", "strut",
+    "mathstrut", "ltimes", "rtimes", "leftthreetimes", "rightthreetimes", "curlywedge", "curlyvee",
+    "barwedge", "veebar", "doublebarwedge", "boxplus", "boxminus", "boxtimes", "boxdot", "circledast",
+    "circledcirc", "circleddash", "dotplus", "divideontimes", "intercal", "centerdot", "Cup", "Cap",
+    "triangleleft", "triangleright", "trianglelefteq", "trianglerighteq", "ntriangleleft", "ntriangleright",
+    "ntrianglelefteq", "ntrianglerighteq", "unlhd", "unrhd", "lhd", "rhd", "bowtie", "Join", "frown",
+    "smile", "smallsmile", "smallfrown", "complement", "eth", "mho", "Finv", "Game", "diagup", "diagdown",
+    "Bbbk", "circledS", "blacktriangle", "blacktriangledown", "blacktriangleleft", "blacktriangleright",
+    "triangledown", "vartriangle", "bigstar", "maltese", "yen", "circledR",
+    # Fonts, text, accents, layout
+    "text", "textbf", "textit", "textrm", "textsf", "texttt", "textnormal", "textup", "textsl", "textsc",
+    "mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathbb", "mathfrak", "mathscr", "boldsymbol",
+    "bm", "rm", "bf", "it", "sf", "tt", "cal", "Bbb", "frak", "displaystyle", "textstyle", "scriptstyle",
+    "scriptscriptstyle", "hat", "widehat", "check", "tilde", "widetilde", "acute", "grave", "dot", "ddot",
+    "breve", "bar", "overline", "underline", "overbrace", "underbrace", "vec", "overrightarrow",
+    "overleftarrow", "mathring", "stackrel", "overset", "underset", "substack", "boxed", "cancel", "bcancel",
+    "xcancel", "color", "textcolor", "colorbox", "fbox", "rule", "raisebox", "mathrel", "mathbin",
+    "mathord", "mathop", "mathopen", "mathclose", "mathpunct", "mathinner", "mathclap", "mathllap",
+    "mathrlap", "notag", "nonumber", "tag", "label", "eqref", "ref",
+    # Delimiters & environments
+    "left", "right", "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr",
+    "Biggl", "Biggr", "bigm", "Bigm", "biggm", "Biggm", "middle", "langle", "rangle", "lfloor", "rfloor",
+    "lceil", "rceil", "lvert", "rvert", "lVert", "rVert", "vert", "Vert", "backslash", "begin", "end",
+    "hline", "hdashline", "cline", "multicolumn", "newline", "cr", "not", "choose", "atop", "over", "above",
+    "ulcorner", "urcorner", "llcorner", "lrcorner", "lmoustache", "rmoustache", "lgroup", "rgroup",
+    "arrowvert", "Arrowvert", "bracevert", "S", "P", "dag", "ddag", "copyright", "pounds",
+    "l", "L", "o", "O", "oe", "OE", "ae", "AE", "aa", "AA", "ss", "i", "j", "c", "v", "u", "H", "k", "r", "d", "b",
+})
+
+_INNER_MATRIX_ENVS: frozenset[str] = frozenset({
+    "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix",
+    "smallmatrix", "array", "cases", "dcases", "rcases", "drcases", "subarray",
+})
+
+
+def _replace_intertext(expr: str) -> str:
+    """Replace unsupported `\\intertext{...}` / `\\shortintertext{...}` with KaTeX-safe lines."""
+    out: list[str] = []
+    i = 0
+    n = len(expr)
+    cmd_re = re.compile(r"\\(?:short)?intertext\s*\{")
+    while i < n:
+        m = cmd_re.search(expr, i)
+        if not m:
+            out.append(expr[i:])
+            break
+        out.append(expr[i : m.start()])
+        j = m.end()
+        depth = 1
+        while j < n and depth > 0:
+            if expr[j] == "\\" and j + 1 < n:
+                j += 2
+                continue
+            if expr[j] == "{":
+                depth += 1
+            elif expr[j] == "}":
+                depth -= 1
+            j += 1
+        inner = expr[m.end() : j - 1 if depth == 0 else j].strip()
+        if inner:
+            if _MATH_ONLY_IN_TEXT_RE.search(inner) or any(ch in inner for ch in ("_", "^", "=", "&", "\\")):
+                out.append(f" \\\\ {inner} \\\\ ")
+            else:
+                out.append(f" \\\\ \\text{{{inner}}} \\\\ ")
+        i = j
+    return "".join(out)
+
+
+def _replace_unsupported_macros(expr: str) -> str:
+    """Replace KaTeX/MathJax-incompatible or VLM-hallucinated control sequences."""
+    # Portable replacements for mathtools / LaTeX-only macros
+    expr = re.sub(r"\\coloneqq\b", ":=", expr)
+    expr = re.sub(r"\\eqqcolon\b", "=:", expr)
+    expr = re.sub(r"\\Coloneqq\b", "::=", expr)
+    expr = re.sub(r"\\vcentcolon\b", ":", expr)
+    expr = re.sub(r"\\slash\b", "/", expr)
+    # Normalize `\begin { env }` / `\end { env }` and drop bare `\begin`/`\end` missing `{...}`
+    expr = re.sub(r"\\(begin|end)\s*\{\s*([^}\s]+)\s*\}", r"\\\1{\2}", expr)
+    expr = re.sub(r"\\(?:begin|end)\b(?!\s*\{)", "", expr)
+
+    def _fix_macro(m: re.Match[str]) -> str:
+        cmd = m.group(1)
+        if cmd in _KATEX_SAFE_MACROS:
+            return m.group(0)
+        if cmd[0].isupper():
+            return f"\\text{{{cmd}}}"
+        return f"\\operatorname{{{cmd}}}"
+
+    return re.sub(r"\\([A-Za-z]+)", _fix_macro, expr)
+
+
+def _split_lr_across_alignment(expr: str) -> str:
+    """Close/reopen `\\left`/`\\right` across `aligned` row (`\\\\`) or column (`&`) breaks."""
+    token_re = re.compile(r"\\begin\{([^}]+)\}|\\end\{([^}]+)\}|\\left\b|\\right\b|\\\\|(?<!\\)&")
+    out: list[str] = []
+    last = 0
+    inner_env_depth = 0
+    lr_depth = 0
+    for m in token_re.finditer(expr):
+        tok = m.group(0)
+        out.append(expr[last : m.start()])
+        if m.group(1):
+            if m.group(1) in _INNER_MATRIX_ENVS:
+                inner_env_depth += 1
+            out.append(tok)
+        elif m.group(2):
+            if m.group(2) in _INNER_MATRIX_ENVS:
+                inner_env_depth = max(0, inner_env_depth - 1)
+            out.append(tok)
+        elif tok == "\\left":
+            if inner_env_depth == 0:
+                lr_depth += 1
+            out.append(tok)
+        elif tok == "\\right":
+            if inner_env_depth == 0:
+                lr_depth = max(0, lr_depth - 1)
+            out.append(tok)
+        elif tok in ("\\\\", "&") and inner_env_depth == 0 and lr_depth > 0:
+            closers = " ".join(["\\right."] * lr_depth)
+            openers = " ".join(["\\left."] * lr_depth)
+            out.append(f" {closers} {tok} {openers} ")
+        else:
+            out.append(tok)
+        last = m.end()
+    out.append(expr[last:])
+    return "".join(out)
+
 
 def _sanitize_text_commands(expr: str) -> str:
     """Fix math-mode-only tokens and nested `$` inside `\\text{...}` blocks."""
@@ -386,7 +565,7 @@ def _sanitize_text_commands(expr: str) -> str:
 
 def _balance_latex_delimiters(expr: str) -> str:
     """Balance `{`/`}`, `\\begin`/`\\end`, and `\\left`/`\\right` in truncated VLM formulas."""
-    # 1. Balance braces (ignoring escaped \{ and \})
+    # 1. Balance braces (ignoring escaped \{ and \}) and escape bare `&` trapped inside `{...}`
     chars: list[str] = []
     depth = 0
     i = 0
@@ -405,6 +584,8 @@ def _balance_latex_delimiters(expr: str) -> str:
             if depth > 0:
                 depth -= 1
                 chars.append(ch)
+        elif ch == "&" and depth > 0:
+            chars.append("\\&")
         else:
             chars.append(ch)
         i += 1
@@ -431,6 +612,9 @@ def _balance_latex_delimiters(expr: str) -> str:
     elif n_right > n_left:
         expr = " ".join(["\\left."] * (n_right - n_left)) + f" {expr}"
 
+    # 4. Split any \left...\right that crosses aligned `\\` or `&` boundaries
+    expr = _split_lr_across_alignment(expr)
+
     return expr
 
 
@@ -453,7 +637,9 @@ def _compact_latex_block(match: re.Match[str]) -> str:
     expr = re.sub(r"\s*_\s*\{\s*([^}]+?)\s*\}", r"_{\1}", expr)
     expr = re.sub(r"\s*\^\s*\{\s*([^}]+?)\s*\}", r"^{\1}", expr)
     expr = re.sub(r"\\frac\s*\{\s*([^}]+?)\s*\}\s*\{\s*([^}]+?)\s*\}", r"\\frac{\1}{\2}", expr)
+    expr = _replace_intertext(expr)
     expr = _sanitize_text_commands(expr)
+    expr = _replace_unsupported_macros(expr)
     # Remove any stray unescaped `$` remaining inside display math
     expr = re.sub(r"(?<!\\)\$", "", expr)
     expr = re.sub(r"\s{2,}", " ", expr)
