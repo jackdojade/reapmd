@@ -565,7 +565,10 @@ def _sanitize_text_commands(expr: str) -> str:
 
 def _balance_latex_delimiters(expr: str) -> str:
     """Balance `{`/`}`, `\\begin`/`\\end`, and `\\left`/`\\right` in truncated VLM formulas."""
-    # 1. Balance braces (ignoring escaped \{ and \}) and escape bare `&` trapped inside `{...}`
+    # 1. Strip dangling `_` or `^` with no argument (e.g. truncated `d _` before `}` or `\end`)
+    expr = re.sub(r"(?<!\\)[_^]\s*(?=$|[},;)\]]|\\end\b|\\right\b)", "", expr)
+
+    # 2. Balance braces (ignoring escaped \{ and \}) and escape bare `&` trapped inside `{...}`
     chars: list[str] = []
     depth = 0
     i = 0
