@@ -3,6 +3,7 @@ private/
 
 # Exclude root symlink to private/AGENTS.md and local agent instruction files
 AGENTS.md
+.agents
 CLAUDE.md
 *ste_glossary*
 *ste100*
