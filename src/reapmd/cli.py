@@ -12,6 +12,11 @@ import sys
 import time
 from pathlib import Path
 
+if __package__ in (None, ""):
+    _src_dir = Path(__file__).resolve().parent.parent
+    if str(_src_dir) not in sys.path:
+        sys.path.insert(0, str(_src_dir))
+
 from reapmd import __version__
 from reapmd.runtime import (
     check_models_complete,
@@ -33,7 +38,7 @@ def _ensure_docling_runtime(
     if os.environ.get("REAPMD_REEXEC") == "1":
         print(
             "ERROR: Docling is not available in the active Python environment.\n"
-            "Run `python3 scripts/setup.py` (or `pip install reapmd`) first, or set DOCLING_PYTHON.",
+            "Run `reapmd setup --prefetch-models` (or `python3 src/reapmd/cli.py setup --prefetch-models` from a source checkout), or set DOCLING_PYTHON.",
             file=sys.stderr,
         )
         raise SystemExit(2)
@@ -41,7 +46,7 @@ def _ensure_docling_runtime(
     if docling_py is None:
         print(
             "ERROR: Could not locate a Python interpreter with `docling` installed.\n"
-            "Run `python3 scripts/setup.py` (or `pip install reapmd`), or set DOCLING_PYTHON.",
+            "Run `reapmd setup --prefetch-models` (or `python3 src/reapmd/cli.py setup --prefetch-models` from a source checkout), or set DOCLING_PYTHON.",
             file=sys.stderr,
         )
         raise SystemExit(2)
@@ -342,4 +347,5 @@ def main(
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    _direct = Path(__file__).resolve() if __package__ in (None, "") else None
+    raise SystemExit(main(launcher_script=_direct))

@@ -11,7 +11,7 @@ compatibility: >-
   for offline models. Works on macOS, Linux, and Windows.
 metadata:
   author: Viktar Hryhoryeu
-  version: "1.2.1"
+  version: "1.2.2"
   homepage: https://reapmd.jackdojade.top
   repository: https://github.com/jackdojade/reapmd
 ---
@@ -26,39 +26,43 @@ By default, output Markdown files and `<stem>_assets/` folders stay in the same 
 
 - `./assets`: Project logo files in SVG format.
 - `./src/reapmd`: Python package (`cli.py`, `converter.py`, `runtime.py`, and `setup_env.py`).
-- `./scripts`: Thin launcher, setup, install, and release scripts.
+- `./src`: Skill install (`install.py`) and release (`package_release.py`) utilities.
 - `./references`: Deployment instructions and offline license texts.
 
 ## Procedure
 
+Use the installed `reapmd` package commands when possible. From a source checkout without installation, use `python3 src/reapmd/cli.py` instead of `reapmd`.
+
 ### 1. Make Sure That Offline Mode Is Prepared
 
-The Docling runtime uses Python 3.10 or newer. Thin launcher scripts stay compatible with macOS system Python 3.9. Operate the offline test before you start (or run `reapmd check-offline` after a PyPI install):
+The Docling runtime uses Python 3.10 or newer. The source launcher stays compatible with macOS system Python 3.9. Operate the offline test before you start:
 
 ```bash
-python3 scripts/reapmd.py check-offline
+reapmd check-offline
 ```
 
-Make sure that the JSON status shows no missing models and no proprietary fonts. When the test fails, operate `reapmd setup --prefetch-models` or `python3 scripts/setup.py --prefetch-models` on a machine with internet access. You can also import a clean model bundle.
+Make sure that the JSON status shows no missing models and no proprietary fonts. When the test fails, operate `reapmd setup --prefetch-models` on a machine with internet access. You can also import a clean model bundle.
+
+From a source checkout without installation, operate `python3 src/reapmd/cli.py check-offline`.
 
 ### 2. Change PDF Files to Markdown
 
 By default, output Markdown files and `<stem>_assets/` folders stay in the same directory as each input PDF:
 
 ```bash
-python3 scripts/reapmd.py export --input /path/to/docs
+reapmd export --input /path/to/docs
 ```
 
 To change one PDF file, set `--input` to that file path:
 
 ```bash
-python3 scripts/reapmd.py export --input /path/to/example.pdf
+reapmd export --input /path/to/example.pdf
 ```
 
 Set `--output` to keep output files in a different directory:
 
 ```bash
-python3 scripts/reapmd.py export --input /path/to/docs --output /path/to/markdown
+reapmd export --input /path/to/docs --output /path/to/markdown
 ```
 
 Use `--dry-run` to show planned files without disk writes. Use `--force` to change unchanged files again. Use `--device auto` for GPU acceleration (CUDA, MPS, or CPU fallback).
@@ -77,7 +81,7 @@ Keep the default `--workers 0` (auto) for usual operation. Auto selection calcul
 Operate the two-pass benchmark to measure speed, output counts, and zero-write idempotency:
 
 ```bash
-python3 scripts/reapmd.py benchmark --input /path/to/docs
+reapmd benchmark --input /path/to/docs
 ```
 
 Step 1 changes all PDF files and records bytes written. Step 2 makes sure that unchanged files write zero bytes.

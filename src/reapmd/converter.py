@@ -47,7 +47,7 @@ from docling.datamodel.pipeline_options import (
 )
 from docling.document_converter import DocumentConverter, PdfFormatOption
 
-CONVERTER_VERSION = "reapmd/1.2.1"
+CONVERTER_VERSION = "reapmd/1.2.2"
 PAGE_TOKEN = "<!-- REAPMD_PAGE_BREAK -->"
 
 # Boilerplate figure classification thresholds (docling-project--DocumentFigureClassifier-v2.0)

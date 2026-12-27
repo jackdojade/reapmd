@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 # Required Notice: Copyright 2027 Viktar Hryhoryeu
-"""Build a clean, portable deployment archive in ./private/release/."""
+"""Build clean, portable deployment deliverables in ./private/release/."""
 
 from __future__ import annotations
 
 import argparse
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VERSION = "1.2.1"
+DEFAULT_VERSION = "1.2.2"
 
 INCLUDE_FILES = (
     "LICENSE",
@@ -33,7 +35,7 @@ MANDATORY_LICENSE_REFS = (
     "references/licenses/OFL-1.1.txt",
     "references/licenses/RAPIDOCR_MODEL_LICENSES.md",
 )
-INCLUDE_DIRS = ("src", "scripts", "references")
+INCLUDE_DIRS = ("src", "references")
 EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt"}
 
 
@@ -82,11 +84,30 @@ def build_release_zip(version: str = DEFAULT_VERSION) -> Path:
     return zip_path
 
 
+def build_pypi_distributions(release_dir: Path) -> None:
+    release_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [sys.executable, "-m", "build", "--outdir", str(release_dir)],
+        cwd=ROOT,
+        check=True,
+    )
+    print(f"Built PyPI sdist and wheel in {release_dir}")
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build portable reapmd deployment zip in ./private/release/.")
+    parser = argparse.ArgumentParser(
+        description="Build portable reapmd release deliverables in ./private/release/."
+    )
     parser.add_argument("--version", default=DEFAULT_VERSION, help=f"Release version string (default: {DEFAULT_VERSION})")
+    parser.add_argument(
+        "--with-pypi",
+        action="store_true",
+        help="Also build PyPI sdist and wheel directly into ./private/release/ (no ./dist/).",
+    )
     args = parser.parse_args()
-    build_release_zip(version=args.version)
+    zip_path = build_release_zip(version=args.version)
+    if args.with_pypi:
+        build_pypi_distributions(zip_path.parent)
     return 0
 
 

@@ -40,7 +40,7 @@ def detect_repo_root(start: Path | None = None) -> Path | None:
         if (
             (candidate / "pyproject.toml").is_file()
             and (candidate / "SKILL.md").is_file()
-            and (candidate / "scripts").is_dir()
+            and (candidate / "src" / "reapmd").is_dir()
         ):
             return candidate
     return None

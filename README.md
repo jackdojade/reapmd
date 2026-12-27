@@ -31,7 +31,7 @@ The Markdown output includes YAML frontmatter, a line-indexed `toc`, LaTeX equat
 ---
 source_pdf: "example.pdf"
 source_sha256: "e3b0c442..."
-converter: "reapmd/1.2.1"
+converter: "reapmd/1.2.2"
 title: "Filter Design Note"
 pages: 12
 tables: 3
@@ -84,8 +84,7 @@ The default `--workers 0` alternative selects the worker count automatically fro
 - `.claude-plugin/`: Plugin and marketplace manifests (`plugin.json` and `marketplace.json`).
 - `.github/`: GitHub Actions workflow for validation, GitHub Releases, and PyPI publishing.
 - `assets/`: Project logo files in SVG format with the `Plus Jakarta Sans` font.
-- `src/reapmd/`: Python package (`converter.py`, `cli.py`, `runtime.py`, and `setup_env.py`).
-- `scripts/`: Thin launcher and utility scripts (`reapmd.py`, `runtime.py`, `setup.py`, `converter.py`, `package_release.py`, and `install.py`).
+- `src/`: Python package (`src/reapmd/`: `converter.py`, `cli.py`, `runtime.py`, and `setup_env.py`) plus repository utilities (`src/install.py` and `src/package_release.py`).
 - `references/`: Deployment guide ([Deployment Instructions](./references/deployment.md)) and offline license texts (`references/licenses/`).
 
 ## Quick Start
@@ -128,34 +127,36 @@ For Claude Code plugins, add the marketplace and install the plugin from GitHub:
 /plugin install reapmd@reapmd
 ```
 
-You can also get the `reapmd-v1.2.1.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
+You can also get the `reapmd-v1.2.2.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
 
-Then prepare the local offline runtime on your machine:
+Use the installed `reapmd` package commands when possible. To operate directly from a source checkout or archive without installation, use `python3 src/reapmd/cli.py` instead of `reapmd`:
 
-1. Install Python 3.10 or newer (or `uv`). Thin launcher scripts stay compatible with macOS system Python 3.9 when a Python 3.10+ runtime is available.
+1. Install Python 3.10 or newer (or `uv`). The source launcher stays compatible with macOS system Python 3.9 when a Python 3.10+ runtime is available.
 2. Prepare the Python environment and cache offline models one time while online:
 
 ```bash
-python3 scripts/setup.py --prefetch-models
+reapmd setup --prefetch-models
 ```
 
 3. Make sure that offline mode and model compliance are prepared:
 
 ```bash
-python3 scripts/reapmd.py check-offline
+reapmd check-offline
 ```
 
 4. Change a PDF file or folder to Markdown. By default, output files stay in the same directory as each input PDF. Pass `--output` to select a different folder:
 
 ```bash
-python3 scripts/reapmd.py export --input /path/to/example.pdf
+reapmd export --input /path/to/example.pdf
 ```
 
 5. Install the skill for Antigravity, Codex, and Claude Code on macOS, Linux, or Windows:
 
 ```bash
-python3 scripts/install.py
+python3 src/install.py
 ```
+
+Note: Without installation, use `python3 src/reapmd/cli.py` with `setup --prefetch-models`, `check-offline`, or `export`.
 
 For air-gapped machines, wheel supply rules, PyPI publishing, and SkillsMP listing, read [Deployment Instructions](./references/deployment.md).
 

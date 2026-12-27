@@ -35,15 +35,12 @@ jobs:
 
           launchers = (
               "src/reapmd/__init__.py",
+              "src/reapmd/__main__.py",
               "src/reapmd/runtime.py",
               "src/reapmd/setup_env.py",
               "src/reapmd/cli.py",
-              "scripts/__init__.py",
-              "scripts/reapmd.py",
-              "scripts/runtime.py",
-              "scripts/setup.py",
-              "scripts/install.py",
-              "scripts/package_release.py",
+              "src/install.py",
+              "src/package_release.py",
           )
           for rel in launchers:
               src = Path(rel).read_text(encoding="utf-8")
@@ -52,7 +49,7 @@ jobs:
           PY
 
       - name: Compile all Python scripts on Python 3.10
-        run: python3 -m compileall -q src scripts
+        run: python3 -m compileall -q src
 
       - name: Validate manifests, version sync, SkillsMP SKILL.md, licenses, and hygiene
         run: |
@@ -75,10 +72,7 @@ jobs:
           converter_py = (root / "src" / "reapmd" / "converter.py").read_text(encoding="utf-8")
           assert f'CONVERTER_VERSION = "reapmd/{version}"' in converter_py, "CONVERTER_VERSION mismatch"
 
-          init_py = (root / "scripts" / "__init__.py").read_text(encoding="utf-8")
-          assert f'__version__ = "{version}"' in init_py, "scripts/__init__.py version mismatch"
-
-          pkg_py = (root / "scripts" / "package_release.py").read_text(encoding="utf-8")
+          pkg_py = (root / "src" / "package_release.py").read_text(encoding="utf-8")
           assert f'DEFAULT_VERSION = "{version}"' in pkg_py, "DEFAULT_VERSION mismatch"
 
           deploy_md = (root / "references" / "deployment.md").read_text(encoding="utf-8")
@@ -138,11 +132,12 @@ jobs:
           print(f"All validation checks passed for version {version} ({len(tracked)} tracked files).")
           PY
 
-      - name: Build and verify PyPI sdist and wheel
+      - name: Build and verify PyPI sdist and wheel in private/release
         run: |
+          mkdir -p private/release
           python3 -m pip install --upgrade build twine
-          python3 -m build
-          python3 -m twine check --strict dist/*
+          python3 -m build --outdir private/release
+          python3 -m twine check --strict private/release/reapmd-*.whl private/release/reapmd-*.tar.gz
           python3 - <<'PY'
           import re
           import tarfile
@@ -152,8 +147,9 @@ jobs:
           pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
           version = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.M).group(1)
 
-          wheels = sorted(Path("dist").glob(f"reapmd-{version}-*.whl"))
-          sdists = sorted(Path("dist").glob(f"reapmd-{version}.tar.gz"))
+          release_dir = Path("private/release")
+          wheels = sorted(release_dir.glob(f"reapmd-{version}-*.whl"))
+          sdists = sorted(release_dir.glob(f"reapmd-{version}.tar.gz"))
           assert len(wheels) == 1, f"Expected 1 wheel for {version}, got {wheels}"
           assert len(sdists) == 1, f"Expected 1 sdist for {version}, got {sdists}"
 
@@ -164,8 +160,10 @@ jobs:
               bad_w = [n for n in wnames if any(tok in n for tok in forbidden)]
               assert not bad_w, f"Forbidden files in wheel: {bad_w}"
               assert not any(n.startswith("scripts/") for n in wnames), "Top-level scripts/ leaked into wheel"
+              assert not any(n.endswith(("install.py", "package_release.py")) for n in wnames), "Repo utility leaked into wheel"
               for req in (
                   "reapmd/__init__.py",
+                  "reapmd/__main__.py",
                   "reapmd/cli.py",
                   "reapmd/converter.py",
                   "reapmd/runtime.py",
@@ -198,11 +196,13 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: python-package-distributions
-          path: dist/
+          path: |
+            private/release/*.whl
+            private/release/*.tar.gz
 
       - name: Build and verify Scope A release archive
         run: |
-          python3 scripts/package_release.py
+          python3 src/package_release.py
           python3 - <<'PY'
           import re
           import zipfile
@@ -222,14 +222,17 @@ jobs:
               "CONTRIBUTING.md",
               "SKILL.md",
               "src/reapmd/__init__.py",
+              "src/reapmd/__main__.py",
               "src/reapmd/cli.py",
               "src/reapmd/converter.py",
               "src/reapmd/runtime.py",
               "src/reapmd/setup_env.py",
+              "src/install.py",
+              "src/package_release.py",
               "references/licenses/OFL-1.1.txt",
           ):
               assert prefix + required in names, f"Missing {required} in archive"
-          forbidden = ("AGENTS.md", "CLAUDE.md", "ste_glossary", "ste100", "private/", ".git/")
+          forbidden = ("AGENTS.md", "CLAUDE.md", "ste_glossary", "ste100", "private/", ".git/", "scripts/")
           bad = [n for n in names if any(tok in n for tok in forbidden)]
           assert not bad, f"Forbidden files in archive: {bad}"
           print(f"Archive OK: {zip_path} ({len(names)} entries)")
@@ -260,7 +263,7 @@ jobs:
             echo "Tag version ($TAG_VERSION) does not match pyproject.toml ($PY_VERSION)" >&2
             exit 1
           fi
-          python3 scripts/package_release.py --version "$TAG_VERSION"
+          python3 src/package_release.py --version "$TAG_VERSION"
           cd private/release
           sha256sum "reapmd-v${TAG_VERSION}.zip" > "reapmd-v${TAG_VERSION}.zip.sha256"
           echo "version=${TAG_VERSION}" >> "$GITHUB_OUTPUT"
@@ -288,7 +291,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: python-package-distributions
-          path: dist/
+          path: private/release/
 
       - name: Publish to PyPI via OIDC
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: private/release/

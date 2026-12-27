@@ -32,7 +32,7 @@ ALLOW_FILES = (
     "assets/logo-horizontal-transparent-dark-text.svg",
     "assets/logo-horizontal-transparent-light-text.svg",
 )
-ALLOW_DIRS = ("src", "scripts", "references")
+ALLOW_DIRS = ("src", "references")
 EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt"}
 
 

@@ -25,7 +25,7 @@ from reapmd.runtime import (
     find_docling_python,
 )
 
-WORKSPACE_DIRS = ("private/input", "private/output", "scripts", "private/release")
+WORKSPACE_DIRS = ("private/input", "private/output", "src", "private/release")
 PACKAGES = (
     "docling-slim[convert-core,format-pdf,models-local,feat-ocr-rapidocr]>=2.156.0",
     "pypdfium2>=4.0.0",
@@ -100,7 +100,7 @@ def install_deps(root: Path | None, use_pip: bool = False) -> Path:
         raise RuntimeError(
             "Docling is not installed in the active Python environment. "
             "Install reapmd via `pip install reapmd` or `uv tool install reapmd`, "
-            "or run `python3 scripts/setup.py` from a source checkout."
+            "or run `python3 src/reapmd/cli.py setup` from a source checkout."
         )
 
     uv_bin = None if use_pip else shutil.which("uv")
@@ -573,7 +573,7 @@ def run_setup(args: argparse.Namespace) -> int:
     print(f"[setup] Offline models ready: {ok} ({models_dir})")
     if not ok:
         print(f"[setup] Missing models: {missing}")
-        print("[setup] Run `reapmd setup --prefetch-models` (or `python3 scripts/setup.py --prefetch-models`) while online to cache them.")
+        print("[setup] Run `reapmd setup --prefetch-models` (or `python3 src/reapmd/cli.py setup --prefetch-models` from a source checkout) while online to cache them.")
     return 0
 
 
