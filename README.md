@@ -17,9 +17,10 @@
 ## Key Features
 
 - **LLM-optimized Markdown**: YAML frontmatter gives page, table, formula, and figure counts, and a line-indexed `toc` for fast section jumps.
-- **GPU and parallel acceleration**: Automatic CUDA, MPS, and XPU function speeds up layout analysis, tables, and `CodeFormulaV2` (`float16` or `bfloat16`) with CPU fallback.
+- **GPU acceleration**: Automatic CUDA, MPS, and XPU operation speeds up layout analysis, tables, and `CodeFormulaV2`. CPU fallback stays available.
+
 - **Figure and equation preservation**: `pypdfium2` crops diagrams and graphs at 250 DPI in RAM, and `CodeFormulaV2` exports LaTeX equations.
-- **Boilerplate removal**: Cross-page spatial analysis and `DocumentFigureClassifier` remove repeatable headers, footers, page numbers, vendor logos, QR codes, barcodes, and legal-section icons.
+- **Boilerplate removal**: Cross-page spatial analysis removes repeatable headers, footers, and page numbers. `DocumentFigureClassifier` removes logos, QR codes, barcodes, and legal-section icons.
 - **Minimal disk writes**: In-memory image work, a SHA-256 content-hash cache, image deduplication, and write-if-changed logic decrease SSD and HDD wear.
 - **100% offline operation**: Local model caches and `HF_HUB_OFFLINE=1` prevent all network traffic.
 
@@ -62,7 +63,7 @@ The default `--workers 0` alternative selects the worker count automatically fro
 - On single-GPU systems (Apple Silicon MPS or one CUDA GPU with 16 GB RAM or more), auto selection uses a maximum of 2 workers to prevent GPU queue contention.
 - On CPU-only systems (`--device cpu` with 16 or more cores and 32 GB RAM or more), auto selection uses a maximum of 4 workers.
 - For large PDFs (32 pages or more with default `--chunk-size 24`), pages divide into balanced chunks across active workers.
-- Queue sequence starts with high page counts first (file bytes break equal counts) so long files finish earlier.
+- Queue sequence starts with high page counts first (file bytes break equal counts) so long files complete earlier.
 
 ## Repository Layout
 
@@ -129,7 +130,7 @@ For Claude Code plugins, add the marketplace and install the plugin from GitHub:
 
 You can also get the `reapmd-v1.2.2.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
 
-Use the installed `reapmd` package commands when possible. To operate directly from a source checkout or archive without installation, use `python3 src/reapmd/cli.py` instead of `reapmd`:
+Use the installed `reapmd` package commands when possible. Without installation, use `python3 src/reapmd/cli.py` as an alternative to `reapmd`:
 
 1. Install Python 3.10 or newer (or `uv`). The source launcher stays compatible with macOS system Python 3.9 when a Python 3.10+ runtime is available.
 2. Prepare the Python environment and cache offline models one time while online:
@@ -176,8 +177,10 @@ Source-only supply (Scope A) is the standard release method for noncommercial an
 
 Key third-party components (complete list in [NOTICE](./NOTICE)):
 
-- **Permissive packages**: `docling-slim`, `docling-core`, `docling-parse`, `docling-ibm-models` (MIT), `doclang` (Apache-2.0), `pypdfium2` (Apache-2.0 / BSD-3-Clause), `Pillow` (MIT-CMU), `RapidOCR` (Apache-2.0), `PyTorch` (BSD-3-Clause), `Transformers` (Apache-2.0), `NumPy` (BSD-3-Clause), and `pywin32` (PSF-2.0).
+- **Permissive packages (part 1)**: `docling-slim`, `docling-core`, `docling-parse`, `docling-ibm-models` (MIT), `doclang` (Apache-2.0), and `pypdfium2` (Apache-2.0 / BSD-3-Clause).
+- **Permissive packages (part 2)**: `Pillow` (MIT-CMU), `RapidOCR` (Apache-2.0), `PyTorch` (BSD-3-Clause), `Transformers` (Apache-2.0), `NumPy` (BSD-3-Clause), and `pywin32` (PSF-2.0).
 - **Weak-copyleft packages (file-level)**: `certifi` (MPL-2.0) and `tqdm` (MIT and MPL-2.0).
 - **Weak-copyleft native or vendored libraries**: `opencv-python-headless` (FFmpeg LGPL-2.1+, plus Intel IPP ICV on x86/x86_64 wheels), `shapely` (GEOS LGPL-2.1), `scipy` (`libquadmath` LGPL-2.1+ and `GCC-exception-3.1`), `lxml` (static `libiconv` LGPL-2.1 and two unlicensed `isoschematron` XSL files in official wheels), and `setuptools` (`setuptools/_vendor/autocommand` LGPL-3.0 and `setuptools/config/_validate_pyproject` MPL-2.0).
+
 - **Offline ML models**: `docling-layout-heron` (Apache-2.0), `docling-models` / TableFormer (CDLA-Permissive-2.0), `CodeFormulaV2` (CDLA-Permissive-2.0), `DocumentFigureClassifier-v2.0` (Apache-2.0), and `RapidOCR` / `PaddleOCR` weights (Apache-2.0). Proprietary third-party fonts are not included.
 - **Fonts**: `Plus Jakarta Sans` (SIL Open Font License 1.1, `OFL-1.1`, full text in [references/licenses/OFL-1.1.txt](./references/licenses/OFL-1.1.txt)) for the `reapmd` logo and visual materials.

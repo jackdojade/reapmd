@@ -31,7 +31,7 @@ By default, output Markdown files and `<stem>_assets/` folders stay in the same 
 
 ## Procedure
 
-Use the installed `reapmd` package commands when possible. From a source checkout without installation, use `python3 src/reapmd/cli.py` instead of `reapmd`.
+Use the installed `reapmd` package commands when possible. From a source checkout without installation, use `python3 src/reapmd/cli.py` as an alternative to `reapmd`.
 
 ### 1. Make Sure That Offline Mode Is Prepared
 

@@ -25,14 +25,14 @@ One worker uses 1.2 GB to 2.5 GB of RAM. For PDFs of 32 pages or more with defau
 
 You can install `reapmd` from PyPI or from the repository:
 
-1. For PyPI, run `pip install reapmd` or `uv tool install reapmd`.
-2. For offline model setup after a PyPI install, run `reapmd setup --prefetch-models` and then `reapmd check-offline`.
+1. For PyPI, operate `pip install reapmd` or `uv tool install reapmd`.
+2. For offline model setup after a PyPI install, operate `reapmd setup --prefetch-models` and then `reapmd check-offline`.
 
 For the repository or skill package:
 
 1. Get `reapmd` from Git (`https://github.com/jackdojade/reapmd`), [GitHub Releases](https://github.com/jackdojade/reapmd/releases) (`reapmd-v1.2.2.zip`), `npx skills add jackdojade/reapmd`, or Claude Code `/plugin`.
 2. Open a terminal in the target folder.
-3. Operate the setup command to install `docling-slim` dependencies and cache offline models (without installation, use `python3 src/reapmd/cli.py` instead of `reapmd`):
+3. Operate the setup command to install `docling-slim` dependencies and cache offline models (without installation, use `python3 src/reapmd/cli.py` as an alternative to `reapmd`):
 
 ```bash
 reapmd setup --prefetch-models
@@ -69,7 +69,7 @@ Source-only supply prevents third-party binary supply and LGPL related-source ob
 
 Use this standard air-gapped procedure for commercial and personal offline machines in one legal entity. Prepare the Python wheel cache and model archive on an internal online machine, then copy them offline.
 
-1. On a machine with cached models, export a clean model bundle (exports only the 5 required model folders, removes non-free fonts automatically, and adds `models/LICENSES/`):
+1. On a machine with cached models, export a clean model bundle (exports only the 5 necessary model folders, removes non-free fonts automatically, and adds `models/LICENSES/`):
 
 ```bash
 reapmd setup --skip-install --export-models /path/to/reapmd-models.tar.gz
@@ -149,4 +149,4 @@ uv build
 2. Keep the `skillsmp` topic on the GitHub repository for discovery.
 3. To manage or refresh the repository on `skillsmp.com`, sign in with GitHub and open **Menu** > **My repositories**.
 
-Personal repositories link automatically when you sign in with GitHub. Each repository gets one free manual refresh each UTC day. Public repositories and topics do not guarantee inclusion or a fixed update schedule.
+Personal repositories connect automatically when you sign in with GitHub. Each repository receives one free manual refresh each UTC day. Public repositories and topics do not guarantee inclusion or a fixed update schedule.
