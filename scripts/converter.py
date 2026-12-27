@@ -178,6 +178,76 @@ def _log(msg: str) -> None:
     print(f"[reapmd] {msg}", file=sys.stderr, flush=True)
 
 
+def _format_duration(seconds: float) -> str:
+    """Format a duration in seconds as a compact human-readable string."""
+    secs = max(0, int(round(seconds)))
+    if secs < 60:
+        return f"{secs}s"
+    mins, secs = divmod(secs, 60)
+    if mins < 60:
+        return f"{mins}m {secs:02d}s"
+    hours, mins = divmod(mins, 60)
+    return f"{hours}h {mins:02d}m {secs:02d}s"
+
+
+class _BatchProgress:
+    """Track batch page/PDF progress and log throughput + ETA."""
+
+    def __init__(self, total_pages: int, total_pdfs: int) -> None:
+        self.total_pages = max(0, int(total_pages))
+        self.total_pdfs = max(0, int(total_pdfs))
+        self.done_pages = 0
+        self.done_pdfs = 0
+        self.start_time = time.time()
+
+    def add_extra_pages(self, pages: int) -> None:
+        if pages > 0:
+            self.total_pages += int(pages)
+
+    def _emit(self) -> None:
+        elapsed = max(0.001, time.time() - self.start_time)
+        if self.total_pages > 0:
+            pct = min(100.0, (self.done_pages / self.total_pages) * 100.0)
+            rem_pages = max(0, self.total_pages - self.done_pages)
+        else:
+            pct = 100.0 if self.done_pdfs >= self.total_pdfs else 0.0
+            rem_pages = 0
+
+        if self.done_pages > 0:
+            rate = self.done_pages / elapsed
+            if rem_pages == 0:
+                eta_part = "ETA 0s"
+            else:
+                eta_sec = rem_pages / rate
+                finish_at = time.strftime("%H:%M:%S", time.localtime(time.time() + eta_sec))
+                eta_part = f"ETA {_format_duration(eta_sec)} (~{finish_at})"
+            rate_part = f"{rate:.2f} p/s"
+        else:
+            rate_part = "0.00 p/s"
+            eta_part = "ETA estimating..."
+
+        _log(
+            f"Progress: {pct:5.1f}% ({self.done_pages}/{self.total_pages}p, "
+            f"{self.done_pdfs}/{self.total_pdfs} PDFs) | {rate_part} | "
+            f"elapsed {_format_duration(elapsed)} | {eta_part}"
+        )
+
+    def record_chunk(self, pages: int) -> None:
+        if pages > 0:
+            self.done_pages += int(pages)
+        self._emit()
+
+    def record_pdf_done(self, pages: int = 0) -> None:
+        if pages > 0:
+            self.done_pages += int(pages)
+        self.done_pdfs = min(self.total_pdfs, self.done_pdfs + 1)
+        self._emit()
+
+    def mark_pdf_done(self) -> None:
+        self.done_pdfs = min(self.total_pdfs, self.done_pdfs + 1)
+        self._emit()
+
+
 def compute_file_sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -257,6 +327,12 @@ def normalize_symbols(text: str) -> str:
 
 def _compact_latex_block(match: re.Match[str]) -> str:
     expr = match.group(1).strip()
+    # Strip VLM repetition loops of empty \begin{matrix}...\end{matrix} blocks
+    expr = re.sub(
+        r"(?:\\quad\s*)*\\begin\{matrix\}(?:\s|\\text\s*\{\s*\}|&|\\\\|\\quad|\\,)+\\end\{matrix\}",
+        "",
+        expr,
+    )
     expr = re.sub(
         r"(?<![\\A-Za-z])(?:[A-Za-z]\s+){2,}[A-Za-z](?![A-Za-z])",
         lambda m: m.group(0).replace(" ", ""),
@@ -266,6 +342,9 @@ def _compact_latex_block(match: re.Match[str]) -> str:
     expr = re.sub(r"\s*\^\s*\{\s*([^}]+?)\s*\}", r"^{\1}", expr)
     expr = re.sub(r"\\frac\s*\{\s*([^}]+?)\s*\}\s*\{\s*([^}]+?)\s*\}", r"\\frac{\1}{\2}", expr)
     expr = re.sub(r"\s{2,}", " ", expr)
+    # Strip trailing empty spacing commands (including `\ ` escaped spaces, trailing `\\`,
+    # and any dangling `\` that would escape the closing `$$`)
+    expr = re.sub(r"(?:\\quad|\\,|\\;|\\:|\\!|\\\\|\\\s|\\(?=$)|\s)+$", "", expr)
     return f"$${expr}$$"
 
 
@@ -806,7 +885,10 @@ def _materialize_pictures(
 
         item["pil_img"] = None
         label = item["caption"] if item["caption"] else f"Figure (p. {item['page_no']})"
-        links.append(f"![{label}]({assets_dir.name}/{fname})")
+        rel_target = f"{assets_dir.name}/{fname}"
+        if any(ch in rel_target for ch in (" ", "(", ")")):
+            rel_target = f"<{rel_target}>"
+        links.append(f"![{label}]({rel_target})")
         figures_linked += 1
 
     return links, figures_linked, logos_omitted, boilerplate_omitted_here
@@ -827,16 +909,29 @@ def _build_frontmatter_and_assemble(
     image_format: str,
 ) -> str:
     title = Path(pdf_name).stem
+    in_fence = False
     for ln in body_lines[:40]:
-        hm = re.match(r"^#{1,3}\s+(.+)$", ln.strip())
+        s = ln.strip()
+        if s.startswith("```") or s.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        hm = re.match(r"^#{1,3}\s+(.+)$", s)
         if hm:
             title = hm.group(1).strip()
             break
 
     headings: list[dict[str, Any]] = []
     current_page = 1
+    in_fence = False
     for idx, ln in enumerate(body_lines, start=1):
         s = ln.strip()
+        if s.startswith("```") or s.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
         pm = re.match(r"^<!--\s*Page\s+(\d+)\s*-->$", s)
         if pm:
             current_page = int(pm.group(1))
@@ -1055,10 +1150,10 @@ def _install_code_formula_guard(max_new_tokens: int = 512, target_device: str = 
     from transformers import StoppingCriteria, StoppingCriteriaList
 
     class _RepeatStoppingCriteria(StoppingCriteria):
-        def __init__(self, prompt_len: int, eos_ids: set[int], repeat_window: int = 16) -> None:
+        def __init__(self, prompt_len: int, eos_ids: set[int], repeat_window: int = 36) -> None:
             self.prompt_len = prompt_len
             self.eos_ids = eos_ids
-            self.repeat_window = repeat_window
+            self.repeat_window = max(30, int(repeat_window))
             self.done: list[bool] | None = None
             self.repeated: list[bool] | None = None
 
@@ -1068,7 +1163,7 @@ def _install_code_formula_guard(max_new_tokens: int = 512, target_device: str = 
                 self.done = [False] * bsz
                 self.repeated = [False] * bsz
             gen_len = seq_len - self.prompt_len
-            if gen_len < self.repeat_window:
+            if gen_len < 16:
                 return False
             for b in range(bsz):
                 if self.done[b]:
@@ -1077,13 +1172,15 @@ def _install_code_formula_guard(max_new_tokens: int = 512, target_device: str = 
                 if last_tok in self.eos_ids:
                     self.done[b] = True
                     continue
-                tail = input_ids[b, -self.repeat_window :].tolist()
-                if len(set(tail)) <= 2:
+                tail16 = input_ids[b, -16:].tolist()
+                if len(set(tail16)) <= 2:
                     self.done[b] = True
                     self.repeated[b] = True
                     continue
+                win = min(gen_len, self.repeat_window)
+                tail = input_ids[b, -win:].tolist()
                 for k in (1, 2, 3, 4, 5, 6):
-                    if gen_len >= k * 5 and tail[-k * 5 :] == tail[-k:] * 5:
+                    if win >= k * 5 and tail[-k * 5 :] == tail[-k:] * 5:
                         self.done[b] = True
                         self.repeated[b] = True
                         break
@@ -1452,6 +1549,7 @@ def _convert_single_pdf(
     image_format: str,
     force: bool,
     job_label: str = "",
+    progress: _BatchProgress | None = None,
 ) -> dict[str, Any]:
     t0 = time.time()
     prefix = f"{job_label} " if job_label else ""
@@ -1498,6 +1596,8 @@ def _convert_single_pdf(
                 )
                 del res
                 gc.collect()
+                if progress is not None and n_pages > 0:
+                    progress.record_chunk(n_pages)
                 return raw, pics, bp_omitted
 
             md_parts: list[str] = []
@@ -1525,6 +1625,8 @@ def _convert_single_pdf(
                     f"{prefix}{pdf_path.name}: chunk {c_idx}/{total_chunks} "
                     f"(p.{start_p}-{end_p}) in {time.time() - tc:.1f}s"
                 )
+                if progress is not None:
+                    progress.record_chunk(end_p - start_p + 1)
             return f"\n\n{PAGE_TOKEN}\n\n".join(md_parts), all_pics, total_bp_omitted
 
         raw_md, pic_items, cls_bp_omitted = _run_all_chunks(conv)
@@ -1532,6 +1634,8 @@ def _convert_single_pdf(
         # Safety-net RapidOCR fallback if native text yielded < 150 chars/page
         if not needs_ocr and len(raw_md.strip()) / max(1, n_pages) < 150:
             _log(f"{prefix}{pdf_path.name}: low text density (<150 chars/p), retrying with RapidOCR")
+            if progress is not None and n_pages > 0:
+                progress.add_extra_pages(n_pages)
             conv_ocr = _get_worker_converter(True)
             raw_ocr, pics_ocr, cls_bp_ocr = _run_all_chunks(conv_ocr)
             if len(raw_ocr.strip()) > len(raw_md.strip()):
@@ -1955,6 +2059,8 @@ def convert_batch(
         f"across {resolved_workers} worker(s) (device={device}, batch={batch_size}, chunk={chunk_size})"
     )
 
+    progress = _BatchProgress(total_pages=total_pages, total_pdfs=len(pending_items))
+
     if resolved_workers <= 1:
         _init_worker(str(models_dir), max(4, cores // 2), device=device, batch_size=batch_size)
         for seq, (orig_idx, pdf_path, out_md, _, _) in enumerate(pending_items, start=1):
@@ -1966,7 +2072,9 @@ def convert_batch(
                 image_format=image_format,
                 force=force,
                 job_label=f"[{seq}/{len(pending_items)}]",
+                progress=progress,
             )
+            progress.mark_pdf_done()
         return [r for r in ordered_results if r is not None]
 
     threads_per_worker = max(2, cores // resolved_workers)
@@ -1977,7 +2085,7 @@ def convert_batch(
         initializer=_init_worker,
         initargs=(str(models_dir), threads_per_worker, device, batch_size),
     ) as pool:
-        future_meta: dict[Any, tuple[str, int, int | None]] = {}
+        future_meta: dict[Any, tuple[str, int, int | None, int]] = {}
         chunk_states: dict[int, dict[str, Any]] = {}
         pending_futures: set[Any] = set()
 
@@ -2000,6 +2108,7 @@ def convert_batch(
                         "bytes_written": 0,
                         "write_ops": 0,
                     }
+                    progress.record_pdf_done(pages=n_pages)
                     continue
 
                 _log(
@@ -2033,21 +2142,21 @@ def convert_batch(
                             f"{prefix}chunk {c_idx + 1}/{len(chunks)}",
                         ),
                     )
-                    future_meta[fut] = ("chunk", orig_idx, c_idx)
+                    future_meta[fut] = ("chunk", orig_idx, c_idx, end_p - start_p + 1)
                     pending_futures.add(fut)
             else:
                 fut = pool.submit(
                     _convert_single_pdf_task,
                     (str(pdf_path), str(out_md), dpi, chunk_size, image_format, force, f"[{seq}/{len(pending_items)}]"),
                 )
-                future_meta[fut] = ("whole", orig_idx, None)
+                future_meta[fut] = ("whole", orig_idx, None, n_pages)
                 pending_futures.add(fut)
 
         while pending_futures:
             done, _ = wait(pending_futures, return_when=FIRST_COMPLETED)
             for fut in done:
                 pending_futures.remove(fut)
-                kind, orig_idx, chunk_idx = future_meta.pop(fut)
+                kind, orig_idx, chunk_idx, unit_pages = future_meta.pop(fut)
                 if kind == "whole":
                     pdf_path, out_md = pairs[orig_idx]
                     try:
@@ -2063,6 +2172,7 @@ def convert_batch(
                             "bytes_written": 0,
                             "write_ops": 0,
                         }
+                    progress.record_pdf_done(pages=unit_pages)
                     continue
 
                 state = chunk_states.get(orig_idx)
@@ -2077,6 +2187,7 @@ def convert_batch(
 
                 n_chunks = len(state["chunks"])
                 if len(state["results"]) < n_chunks:
+                    progress.record_chunk(unit_pages)
                     continue
 
                 chunk_results = [state["results"][i] for i in range(n_chunks)]
@@ -2094,6 +2205,7 @@ def convert_batch(
                         "write_ops": 0,
                     }
                     chunk_states.pop(orig_idx, None)
+                    progress.record_pdf_done(pages=unit_pages)
                     continue
 
                 raw_md = f"\n\n{PAGE_TOKEN}\n\n".join(r["raw_md"] for r in chunk_results)
@@ -2116,6 +2228,8 @@ def convert_batch(
                         f"{state['prefix']}{state['pdf_path'].name}: "
                         "low text density (<150 chars/p), retrying with RapidOCR"
                     )
+                    progress.add_extra_pages(state["n_pages"])
+                    progress.record_chunk(unit_pages)
                     state["prev_attempt"] = (raw_md, all_pics, all_image_bytes, cls_bp_omitted)
                     state["ocr_retried"] = True
                     for c_idx, (start_p, end_p) in enumerate(state["chunks"]):
@@ -2131,7 +2245,7 @@ def convert_batch(
                                 f"{state['prefix']}OCR chunk {c_idx + 1}/{n_chunks}",
                             ),
                         )
-                        future_meta[ocr_fut] = ("chunk", orig_idx, c_idx)
+                        future_meta[ocr_fut] = ("chunk", orig_idx, c_idx, end_p - start_p + 1)
                         pending_futures.add(ocr_fut)
                     continue
 
@@ -2162,5 +2276,6 @@ def convert_batch(
                 )
                 all_image_bytes.clear()
                 chunk_states.pop(orig_idx, None)
+                progress.record_pdf_done(pages=unit_pages)
 
     return [r for r in ordered_results if r is not None]
