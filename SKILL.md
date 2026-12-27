@@ -5,6 +5,15 @@ description: >-
   LaTeX equations, figures, OCR, and automatic boilerplate removal.
   Use when the user wants offline PDF-to-Markdown conversion or local PDF
   extraction for LLM input.
+license: PolyForm-Noncommercial-1.0.0
+compatibility: >-
+  Python 3.10+ (thin launchers Python 3.9+) and 4 GB free disk space
+  for offline models. Works on macOS, Linux, and Windows.
+metadata:
+  author: Viktar Hryhoryeu
+  version: "1.2.1"
+  homepage: https://reapmd.jackdojade.top
+  repository: https://github.com/jackdojade/reapmd
 ---
 
 # reapmd Offline PDF-to-Markdown Tool
@@ -16,20 +25,21 @@ Use this tool to change PDF files into clean Markdown for LLM input. Operate all
 By default, output Markdown files and `<stem>_assets/` folders stay in the same directory as each input PDF. Use `--output` to select a different folder.
 
 - `./assets`: Project logo files in SVG format.
-- `./scripts`: Tool, setup, install, and release scripts.
+- `./src/reapmd`: Python package (`cli.py`, `converter.py`, `runtime.py`, and `setup_env.py`).
+- `./scripts`: Thin launcher, setup, install, and release scripts.
 - `./references`: Deployment instructions and offline license texts.
 
 ## Procedure
 
 ### 1. Make Sure That Offline Mode Is Prepared
 
-The Docling runtime uses Python 3.10 or newer. Thin launcher scripts stay compatible with macOS system Python 3.9. Operate the offline test before you start:
+The Docling runtime uses Python 3.10 or newer. Thin launcher scripts stay compatible with macOS system Python 3.9. Operate the offline test before you start (or run `reapmd check-offline` after a PyPI install):
 
 ```bash
 python3 scripts/reapmd.py check-offline
 ```
 
-Make sure that the JSON status shows no missing models and no proprietary fonts. When the test fails, operate `python3 scripts/setup.py --prefetch-models` on a machine with internet access. You can also import a clean model bundle.
+Make sure that the JSON status shows no missing models and no proprietary fonts. When the test fails, operate `reapmd setup --prefetch-models` or `python3 scripts/setup.py --prefetch-models` on a machine with internet access. You can also import a clean model bundle.
 
 ### 2. Change PDF Files to Markdown
 

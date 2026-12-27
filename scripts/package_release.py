@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VERSION = "1.2.0"
+DEFAULT_VERSION = "1.2.1"
 
 INCLUDE_FILES = (
     "LICENSE",
@@ -33,7 +33,7 @@ MANDATORY_LICENSE_REFS = (
     "references/licenses/OFL-1.1.txt",
     "references/licenses/RAPIDOCR_MODEL_LICENSES.md",
 )
-INCLUDE_DIRS = ("scripts", "references")
+INCLUDE_DIRS = ("src", "scripts", "references")
 EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt"}
 
 

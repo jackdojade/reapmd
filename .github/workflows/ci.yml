@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   validate:
-    name: Validate syntax, metadata, licenses, and archive
+    name: Validate syntax, metadata, licenses, SkillsMP, PyPI, and archive
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -27,13 +27,17 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Check Python 3.9 syntax for thin launcher and utility scripts
+      - name: Check Python 3.9 syntax for thin launcher and utility modules
         run: |
           python3 - <<'PY'
           import ast
           from pathlib import Path
 
           launchers = (
+              "src/reapmd/__init__.py",
+              "src/reapmd/runtime.py",
+              "src/reapmd/setup_env.py",
+              "src/reapmd/cli.py",
               "scripts/__init__.py",
               "scripts/reapmd.py",
               "scripts/runtime.py",
@@ -44,13 +48,13 @@ jobs:
           for rel in launchers:
               src = Path(rel).read_text(encoding="utf-8")
               ast.parse(src, filename=rel, feature_version=(3, 9))
-          print(f"Python 3.9 grammar OK for {len(launchers)} launcher/utility scripts.")
+          print(f"Python 3.9 grammar OK for {len(launchers)} launcher/utility modules.")
           PY
 
       - name: Compile all Python scripts on Python 3.10
-        run: python3 -m compileall -q scripts
+        run: python3 -m compileall -q src scripts
 
-      - name: Validate manifests, version sync, licenses, and hygiene
+      - name: Validate manifests, version sync, SkillsMP SKILL.md, licenses, and hygiene
         run: |
           python3 - <<'PY'
           import json
@@ -65,11 +69,14 @@ jobs:
           assert m, "Missing version in pyproject.toml"
           version = m.group(1)
 
+          pkg_init = (root / "src" / "reapmd" / "__init__.py").read_text(encoding="utf-8")
+          assert f'__version__ = "{version}"' in pkg_init, "src/reapmd/__init__.py version mismatch"
+
+          converter_py = (root / "src" / "reapmd" / "converter.py").read_text(encoding="utf-8")
+          assert f'CONVERTER_VERSION = "reapmd/{version}"' in converter_py, "CONVERTER_VERSION mismatch"
+
           init_py = (root / "scripts" / "__init__.py").read_text(encoding="utf-8")
           assert f'__version__ = "{version}"' in init_py, "scripts/__init__.py version mismatch"
-
-          converter_py = (root / "scripts" / "converter.py").read_text(encoding="utf-8")
-          assert f'CONVERTER_VERSION = "reapmd/{version}"' in converter_py, "CONVERTER_VERSION mismatch"
 
           pkg_py = (root / "scripts" / "package_release.py").read_text(encoding="utf-8")
           assert f'DEFAULT_VERSION = "{version}"' in pkg_py, "DEFAULT_VERSION mismatch"
@@ -78,6 +85,35 @@ jobs:
           assert f"reapmd-v{version}.zip" in deploy_md, "references/deployment.md archive version mismatch"
           stale = set(re.findall(r"reapmd-v([0-9]+\.[0-9]+\.[0-9]+)\.zip", deploy_md)) - {version}
           assert not stale, f"Stale archive versions in references/deployment.md: {sorted(stale)}"
+
+          readme_md = (root / "README.md").read_text(encoding="utf-8")
+          assert f"reapmd-v{version}.zip" in readme_md, "README.md archive version mismatch"
+          stale_readme = set(re.findall(r"reapmd-v([0-9]+\.[0-9]+\.[0-9]+)\.zip", readme_md)) - {version}
+          assert not stale_readme, f"Stale archive versions in README.md: {sorted(stale_readme)}"
+
+          # SkillsMP / Agent Skills SKILL.md frontmatter validation
+          skill_md = (root / "SKILL.md").read_text(encoding="utf-8")
+          fm_match = re.match(r"^---\n(.*?)\n---\n", skill_md, re.S)
+          assert fm_match, "SKILL.md missing valid YAML frontmatter block"
+          fm = fm_match.group(1)
+
+          name_m = re.search(r"^name:\s*([a-z0-9-]+)\s*$", fm, re.M)
+          assert name_m and name_m.group(1) == "reapmd", "SKILL.md name must be 'reapmd'"
+          assert 1 <= len(name_m.group(1)) <= 64, "SKILL.md name length out of range"
+
+          desc_m = re.search(r"^description:\s*(?:>-\s*\n((?:[ \t]+.+\n?)+)|(.+))", fm, re.M)
+          assert desc_m, "SKILL.md missing description"
+          desc = " ".join((desc_m.group(1) or desc_m.group(2)).split())
+          assert 1 <= len(desc) <= 1024, f"SKILL.md description length invalid: {len(desc)}"
+
+          lic_m = re.search(r"^license:\s*(\S+)\s*$", fm, re.M)
+          assert lic_m and lic_m.group(1) == "PolyForm-Noncommercial-1.0.0", "SKILL.md license mismatch"
+
+          meta_ver_m = re.search(r'^\s+version:\s*"([^"]+)"\s*$', fm, re.M)
+          assert meta_ver_m and meta_ver_m.group(1) == version, "SKILL.md metadata.version mismatch"
+
+          for target in re.findall(r"\]\(\./([^)#]+)\)", skill_md):
+              assert (root / target).exists(), f"Broken relative link in SKILL.md: ./{target}"
 
           plugin = json.loads((root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
           assert plugin["name"] == "reapmd", "plugin.json name mismatch"
@@ -102,6 +138,68 @@ jobs:
           print(f"All validation checks passed for version {version} ({len(tracked)} tracked files).")
           PY
 
+      - name: Build and verify PyPI sdist and wheel
+        run: |
+          python3 -m pip install --upgrade build twine
+          python3 -m build
+          python3 -m twine check --strict dist/*
+          python3 - <<'PY'
+          import re
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
+          version = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.M).group(1)
+
+          wheels = sorted(Path("dist").glob(f"reapmd-{version}-*.whl"))
+          sdists = sorted(Path("dist").glob(f"reapmd-{version}.tar.gz"))
+          assert len(wheels) == 1, f"Expected 1 wheel for {version}, got {wheels}"
+          assert len(sdists) == 1, f"Expected 1 sdist for {version}, got {sdists}"
+
+          forbidden = ("private/", "AGENTS.md", "CLAUDE.md", "ste_glossary", "ste100", ".git/", ".pdf")
+
+          with zipfile.ZipFile(wheels[0]) as zf:
+              wnames = zf.namelist()
+              bad_w = [n for n in wnames if any(tok in n for tok in forbidden)]
+              assert not bad_w, f"Forbidden files in wheel: {bad_w}"
+              assert not any(n.startswith("scripts/") for n in wnames), "Top-level scripts/ leaked into wheel"
+              for req in (
+                  "reapmd/__init__.py",
+                  "reapmd/cli.py",
+                  "reapmd/converter.py",
+                  "reapmd/runtime.py",
+                  "reapmd/setup_env.py",
+                  "reapmd/_licenses/OFL-1.1.txt",
+                  "reapmd/_licenses/MODEL_NOTICES.md",
+                  "reapmd/_licenses/RAPIDOCR_MODEL_LICENSES.md",
+                  "reapmd/_licenses/LICENSE-COMMERCIAL.md",
+                  "reapmd/_licenses/CONTRIBUTING.md",
+                  f"reapmd-{version}.dist-info/licenses/LICENSE",
+                  f"reapmd-{version}.dist-info/licenses/NOTICE",
+              ):
+                  assert req in wnames, f"Missing {req} in wheel"
+              meta = zf.read(f"reapmd-{version}.dist-info/METADATA").decode("utf-8")
+              assert "License-Expression: PolyForm-Noncommercial-1.0.0" in meta, "Missing PEP 639 License-Expression"
+              assert "Classifier: License ::" not in meta, "Deprecated License trove classifier present"
+
+          with tarfile.open(sdists[0], "r:gz") as tf:
+              snames = tf.getnames()
+              bad_s = [n for n in snames if any(tok in n for tok in forbidden)]
+              assert not bad_s, f"Forbidden files in sdist: {bad_s}"
+              prefix = f"reapmd-{version}/"
+              for req in ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE", "CONTRIBUTING.md", "SKILL.md", "README.md", "pyproject.toml"):
+                  assert prefix + req in snames, f"Missing {req} in sdist"
+
+          print(f"PyPI artifacts OK: {wheels[0].name} ({len(wnames)} files), {sdists[0].name} ({len(snames)} files)")
+          PY
+
+      - name: Upload PyPI distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
       - name: Build and verify Scope A release archive
         run: |
           python3 scripts/package_release.py
@@ -117,7 +215,19 @@ jobs:
           prefix = f"reapmd-v{version}/"
           with zipfile.ZipFile(zip_path) as zf:
               names = zf.namelist()
-          for required in ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE", "CONTRIBUTING.md", "SKILL.md", "references/licenses/OFL-1.1.txt"):
+          for required in (
+              "LICENSE",
+              "LICENSE-COMMERCIAL.md",
+              "NOTICE",
+              "CONTRIBUTING.md",
+              "SKILL.md",
+              "src/reapmd/__init__.py",
+              "src/reapmd/cli.py",
+              "src/reapmd/converter.py",
+              "src/reapmd/runtime.py",
+              "src/reapmd/setup_env.py",
+              "references/licenses/OFL-1.1.txt",
+          ):
               assert prefix + required in names, f"Missing {required} in archive"
           forbidden = ("AGENTS.md", "CLAUDE.md", "ste_glossary", "ste100", "private/", ".git/")
           bad = [n for n in names if any(tok in n for tok in forbidden)]
@@ -162,3 +272,23 @@ jobs:
           files: |
             private/release/reapmd-v${{ steps.build.outputs.version }}.zip
             private/release/reapmd-v${{ steps.build.outputs.version }}.zip.sha256
+
+  publish-pypi:
+    name: Publish package to PyPI (Trusted Publishing)
+    needs: validate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/reapmd
+    permissions:
+      id-token: write
+    steps:
+      - name: Download validated distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Publish to PyPI via OIDC
+        uses: pypa/gh-action-pypi-publish@release/v1

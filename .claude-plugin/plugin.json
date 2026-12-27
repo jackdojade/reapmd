@@ -1,6 +1,6 @@
 {
   "name": "reapmd",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Offline PDF-to-Markdown tool for LLMs with table, LaTeX equation, and figure preservation and automatic boilerplate removal.",
   "author": {
     "name": "Viktar Hryhoryeu",

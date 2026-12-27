@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Offline PDF-to-Markdown tool for LLMs with table, LaTeX equation, and figure preservation and automatic boilerplate removal.",
-    "version": "1.2.0"
+    "version": "1.2.1"
   },
   "plugins": [
     {
       "name": "reapmd",
       "source": "./",
       "description": "Convert PDF files to clean, LLM-ready Markdown 100% offline, with tables, LaTeX equations, figures, OCR, and automatic boilerplate removal.",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "author": {
         "name": "Viktar Hryhoryeu",
         "email": "contact@jackdojade.top"

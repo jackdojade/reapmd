@@ -1,8 +1,8 @@
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/logo-horizontal-transparent-light-text.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="./assets/logo-horizontal-transparent-dark-text.svg" />
-    <img alt="reapmd logo" src="./assets/logo-horizontal-transparent-dark-text.svg" width="240" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jackdojade/reapmd/main/assets/logo-horizontal-transparent-light-text.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/jackdojade/reapmd/main/assets/logo-horizontal-transparent-dark-text.svg" />
+    <img alt="reapmd logo" src="https://raw.githubusercontent.com/jackdojade/reapmd/main/assets/logo-horizontal-transparent-dark-text.svg" width="240" />
   </picture>
 </p>
 
@@ -31,7 +31,7 @@ The Markdown output includes YAML frontmatter, a line-indexed `toc`, LaTeX equat
 ---
 source_pdf: "example.pdf"
 source_sha256: "e3b0c442..."
-converter: "reapmd/1.2.0"
+converter: "reapmd/1.2.1"
 title: "Filter Design Note"
 pages: 12
 tables: 3
@@ -82,14 +82,40 @@ The default `--workers 0` alternative selects the worker count automatically fro
 ### Folders
 
 - `.claude-plugin/`: Plugin and marketplace manifests (`plugin.json` and `marketplace.json`).
-- `.github/`: GitHub Actions workflow for validation and release archives.
+- `.github/`: GitHub Actions workflow for validation, GitHub Releases, and PyPI publishing.
 - `assets/`: Project logo files in SVG format with the `Plus Jakarta Sans` font.
-- `scripts/`: Converter (`converter.py`), CLI (`reapmd.py`), runtime discovery (`runtime.py`), setup (`setup.py`), release packager (`package_release.py`), and installer (`install.py`).
+- `src/reapmd/`: Python package (`converter.py`, `cli.py`, `runtime.py`, and `setup_env.py`).
+- `scripts/`: Thin launcher and utility scripts (`reapmd.py`, `runtime.py`, `setup.py`, `converter.py`, `package_release.py`, and `install.py`).
 - `references/`: Deployment guide ([Deployment Instructions](./references/deployment.md)) and offline license texts (`references/licenses/`).
 
 ## Quick Start
 
-Install the skill with `npx skills` for AI agents:
+### Install from PyPI
+
+Install the `reapmd` package and CLI with `pip` or `uv`:
+
+```bash
+pip install reapmd
+```
+
+```bash
+uv tool install reapmd
+```
+
+Prepare the offline model cache one time while online. Then test and change a PDF file:
+
+```bash
+reapmd setup --prefetch-models
+reapmd check-offline
+```
+
+```bash
+reapmd export --input /path/to/example.pdf
+```
+
+### Install as an AI Agent Skill
+
+Install the skill with `npx skills` (also indexed for [SkillsMP](https://skillsmp.com)):
 
 ```bash
 npx skills add jackdojade/reapmd
@@ -102,7 +128,7 @@ For Claude Code plugins, add the marketplace and install the plugin from GitHub:
 /plugin install reapmd@reapmd
 ```
 
-You can also get the `reapmd-v1.2.0.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
+You can also get the `reapmd-v1.2.1.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
 
 Then prepare the local offline runtime on your machine:
 
@@ -131,7 +157,7 @@ python3 scripts/reapmd.py export --input /path/to/example.pdf
 python3 scripts/install.py
 ```
 
-For air-gapped machines and wheel supply rules, read [Deployment Instructions](./references/deployment.md).
+For air-gapped machines, wheel supply rules, PyPI publishing, and SkillsMP listing, read [Deployment Instructions](./references/deployment.md).
 
 ## Contributions
 

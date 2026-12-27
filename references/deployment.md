@@ -23,7 +23,14 @@ One worker uses 1.2 GB to 2.5 GB of RAM. For PDFs of 32 pages or more with defau
 
 ## Online Machine Setup (One-Time Preparation)
 
-1. Get `reapmd` from Git (`https://github.com/jackdojade/reapmd`), [GitHub Releases](https://github.com/jackdojade/reapmd/releases) (`reapmd-v1.2.0.zip`), `npx skills add jackdojade/reapmd`, or Claude Code `/plugin`.
+You can install `reapmd` from PyPI or from the repository:
+
+1. For PyPI, run `pip install reapmd` or `uv tool install reapmd`.
+2. For offline model setup after a PyPI install, run `reapmd setup --prefetch-models` and then `reapmd check-offline`.
+
+For the repository or skill package:
+
+1. Get `reapmd` from Git (`https://github.com/jackdojade/reapmd`), [GitHub Releases](https://github.com/jackdojade/reapmd/releases) (`reapmd-v1.2.1.zip`), `npx skills add jackdojade/reapmd`, or Claude Code `/plugin`.
 2. Open a terminal in the target folder.
 3. Operate the setup script to install `docling-slim` dependencies and cache offline models:
 
@@ -53,8 +60,8 @@ When you supply `reapmd` or its dependencies, follow the correct scope.
 
 Scope A is the standard supply method for noncommercial and commercial releases.
 
-1. Supply only the Git repository, `reapmd-v1.2.0.zip` and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases), or agent skill channels.
-2. Tell external recipients to install Python dependencies from PyPI and download model weights with `scripts/setup.py --prefetch-models`.
+1. Supply only the Git repository, `reapmd-v1.2.1.zip`, its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases), the PyPI `reapmd` package, or agent skill channels.
+2. Tell external recipients to install Python dependencies from PyPI and download model weights with `reapmd setup --prefetch-models` or `scripts/setup.py --prefetch-models`.
 
 Source-only supply prevents third-party binary supply and LGPL related-source obligations.
 
@@ -68,8 +75,8 @@ Use this standard air-gapped procedure for commercial and personal offline machi
 python3 scripts/setup.py --skip-install --export-models /path/to/reapmd-models.tar.gz
 ```
 
-2. Copy `reapmd-v1.2.0.zip`, `reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
-3. Decompress `reapmd-v1.2.0.zip` on the target machine.
+2. Copy `reapmd-v1.2.1.zip`, `reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
+3. Decompress `reapmd-v1.2.1.zip` on the target machine.
 4. Install Python dependencies from the local wheel cache into `.venv`.
 5. Import the clean offline model bundle:
 
@@ -114,4 +121,30 @@ Operate the release script from the repository root:
 python3 scripts/package_release.py
 ```
 
-The script checks `LICENSE`, `NOTICE` (with the `Required Notice:` line), and `references/licenses/`. It writes a clean `reapmd-v1.2.0.zip` archive in `./private/release/`.
+The script checks `LICENSE`, `NOTICE` (with the `Required Notice:` line), and `references/licenses/`. It writes a clean `reapmd-v1.2.1.zip` archive in `./private/release/`.
+
+## PyPI Trusted Publishing
+
+The GitHub Actions workflow publishes pure-Python `reapmd` source and wheel artifacts to PyPI when you push a `v*.*.*` tag. It uses OpenID Connect (OIDC) Trusted Publishing without stored API tokens.
+
+Complete this one-time setup on PyPI and GitHub:
+
+1. In PyPI, open **Account Settings** > **Publishing** and add a pending publisher.
+2. Set the PyPI project name to `reapmd`, owner to `jackdojade`, repository to `reapmd`, workflow to `ci.yml`, and environment to `pypi`.
+3. In GitHub, open **Settings** > **Environments** and make the `pypi` environment.
+4. Make sure that the tag version agrees with `pyproject.toml`, `src/reapmd/__init__.py`, `src/reapmd/converter.py`, `scripts/__init__.py`, `scripts/package_release.py`, `SKILL.md`, and `.claude-plugin/` manifests.
+5. Push the `v*.*.*` tag to start validation, GitHub Release assembly, and PyPI publication.
+
+To assemble and test PyPI artifacts locally before you push a tag:
+
+```bash
+uv build
+```
+
+## SkillsMP Listing
+
+[SkillsMP](https://skillsmp.com) indexes public GitHub repositories that contain a correct `SKILL.md` file and a `LICENSE` file. Continuous integration checks the `SKILL.md` frontmatter on each push.
+
+1. Keep the repository public with `SKILL.md` and `LICENSE` at the repository root.
+2. Keep the `skillsmp` topic on the GitHub repository for discovery.
+3. After you sign in on `skillsmp.com`, send `https://github.com/jackdojade/reapmd` (or when the repository gets sufficient GitHub stars, automatic indexing adds it).
