@@ -95,11 +95,14 @@ Install the skill with `npx skills` for AI agents:
 npx skills add jackdojade/reapmd
 ```
 
-For Claude Code plugins, add the marketplace from GitHub:
+For Claude Code plugins, add the marketplace and install the plugin from GitHub:
 
 ```text
 /plugin marketplace add jackdojade/reapmd
+/plugin install reapmd@reapmd
 ```
+
+You can also get the `reapmd-v1.2.0.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
 
 Then prepare the local offline runtime on your machine:
 

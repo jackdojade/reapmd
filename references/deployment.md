@@ -23,7 +23,7 @@ One worker uses 1.2 GB to 2.5 GB of RAM. For PDFs of 32 pages or more with defau
 
 ## Online Machine Setup (One-Time Preparation)
 
-1. Clone the Git repository or decompress the `reapmd-v1.2.0.zip` release archive.
+1. Get `reapmd` from Git (`https://github.com/jackdojade/reapmd`), [GitHub Releases](https://github.com/jackdojade/reapmd/releases) (`reapmd-v1.2.0.zip`), `npx skills add jackdojade/reapmd`, or Claude Code `/plugin`.
 2. Open a terminal in the target folder.
 3. Operate the setup script to install `docling-slim` dependencies and cache offline models:
 
@@ -53,7 +53,7 @@ When you supply `reapmd` or its dependencies, follow the correct scope.
 
 Scope A is the standard supply method for noncommercial and commercial releases.
 
-1. Supply only the Git repository or the `reapmd-v1.2.0.zip` release archive.
+1. Supply only the Git repository, `reapmd-v1.2.0.zip` and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases), or agent skill channels.
 2. Tell external recipients to install Python dependencies from PyPI and download model weights with `scripts/setup.py --prefetch-models`.
 
 Source-only supply prevents third-party binary supply and LGPL related-source obligations.
