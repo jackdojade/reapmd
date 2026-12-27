@@ -284,7 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("benchmark", [], "Benchmark conversion and verify zero-write idempotency.", _cmd_benchmark),
     ):
         p = sub.add_parser(name, aliases=aliases, help=help_text)
-        p.add_argument("--input", type=str, default=str(ROOT / "input"), help="Input PDF file or directory (default: skill repo ./input)")
+        p.add_argument("--input", type=str, default=str(ROOT / "private" / "input"), help="Input PDF file or directory (default: skill repo ./private/input)")
         p.add_argument("--output", type=str, default=None, help="Output Markdown file or directory (default: same directory as each input PDF)")
         p.add_argument("--models", type=str, default=None, help="Override local Docling models directory")
         p.add_argument("--dpi", type=int, default=250, help="Render DPI for cropped figures/graphs (default: 250)")

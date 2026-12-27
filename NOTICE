@@ -10,9 +10,9 @@ Commercial use requires a separate commercial license (see
 LICENSE-COMMERCIAL.md, contact@jackdojade.top, https://reapmd.jackdojade.top).
 
 PolyForm Noncommercial License 1.0.0 applies ONLY to reapmd project code and
-documentation. Third-party Python packages, bundled native libraries, and
-offline machine-learning model weights remain governed by their own upstream
-licenses listed below.
+documentation. Third-party Python packages, bundled native libraries, offline
+machine-learning model weights, and third-party fonts remain governed by their
+own upstream licenses listed below.
 
 Official reapmd releases (both noncommercial and commercial) are delivered
 in source-only form (Scope A). Recipients install third-party Python packages
@@ -103,6 +103,13 @@ references/licenses/ and exported into model bundles under models/LICENSES/.
   (includes both ONNX (.onnx) and PyTorch (.pth) format-converted derivatives
   and character dictionaries per Apache-2.0 Section 4(b); proprietary
   third-party fonts such as FZYTK.TTF are excluded and not distributed)
+
+Third-Party Fonts
+-----------------
+- Plus Jakarta Sans (used by the reapmd logo and promotional media)
+  Copyright 2020 The Plus Jakarta Sans Project Authors
+  (https://github.com/tokotype/PlusJakartaSans) — SIL Open Font License 1.1
+  (OFL-1.1; full text in references/licenses/OFL-1.1.txt)
 
 FreeType License Credit
 -----------------------

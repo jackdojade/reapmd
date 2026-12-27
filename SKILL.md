@@ -15,6 +15,7 @@ Use this tool to change PDF files into clean Markdown for LLM input. Operate all
 
 By default, output Markdown files and `<stem>_assets/` folders stay in the same directory as each input PDF. Use `--output` to select a different folder.
 
+- `./assets`: Project logo (`logo.svg`).
 - `./scripts`: Tool, setup, install, and release scripts.
 - `./references`: Deployment instructions and offline license texts.
 
@@ -88,6 +89,8 @@ Required Notice: Copyright 2027 Viktar Hryhoryeu
 https://polyformproject.org/licenses/noncommercial/1.0.0
 
 A different commercial license is necessary for commercial use (see `LICENSE-COMMERCIAL.md`, `contact@jackdojade.top`, https://reapmd.jackdojade.top).
+
+The `Plus Jakarta Sans` font for the `reapmd` logo uses the SIL Open Font License 1.1 (`OFL-1.1`, see `references/licenses/OFL-1.1.txt`).
 
 - [Deployment Guide](./references/deployment.md)
 - [LICENSE](./LICENSE), [LICENSE-COMMERCIAL.md](./LICENSE-COMMERCIAL.md), and [NOTICE](./NOTICE)

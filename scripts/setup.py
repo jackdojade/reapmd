@@ -5,9 +5,9 @@
 Usage:
     python3 scripts/setup.py
     python3 scripts/setup.py --prefetch-models
-    python3 scripts/setup.py --export-models ./release/reapmd-models.tar.gz
-    python3 scripts/setup.py --import-models ./release/reapmd-models.tar.gz
-    python3 scripts/setup.py --export-licenses ./release/third-party-licenses
+    python3 scripts/setup.py --export-models ./private/release/reapmd-models.tar.gz
+    python3 scripts/setup.py --import-models ./private/release/reapmd-models.tar.gz
+    python3 scripts/setup.py --export-licenses ./private/release/third-party-licenses
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from scripts.runtime import (
     find_docling_python,
 )
 
-WORKSPACE_DIRS = ("input", "output", "scripts", "release")
+WORKSPACE_DIRS = ("private/input", "private/output", "scripts", "private/release")
 PACKAGES = (
     "docling-slim[convert-core,format-pdf,models-local,feat-ocr-rapidocr]>=2.156.0",
     "pypdfium2>=4.0.0",

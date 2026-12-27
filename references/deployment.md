@@ -114,4 +114,4 @@ Operate the release script from the repository root:
 python3 scripts/package_release.py
 ```
 
-The script checks `LICENSE`, `NOTICE` (with the `Required Notice:` line), and `references/licenses/`. It writes a clean `reapmd-v1.2.0.zip` archive in the local release output directory.
+The script checks `LICENSE`, `NOTICE` (with the `Required Notice:` line), and `references/licenses/`. It writes a clean `reapmd-v1.2.0.zip` archive in `./private/release/`.

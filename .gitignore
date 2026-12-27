@@ -1,15 +1,11 @@
-# Exclude input/output data (may contain confidential or proprietary PDFs)
-input/*
-output/*
-!input/.gitkeep
-!output/.gitkeep
+# Exclude all private local workspace files (input, output, release, promo-video, AGENTS.md, STE glossary)
+private/
 
-# Exclude local agent instructions, STE100 authoring artifacts, and release files
+# Exclude root symlink to private/AGENTS.md and local agent instruction files
 AGENTS.md
 CLAUDE.md
 *ste_glossary*
 *ste100*
-release/
 
 # OS and Python artifacts
 .DS_Store

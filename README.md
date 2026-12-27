@@ -1,3 +1,11 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/logo-horizontal-transparent-light-text.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/logo-horizontal-transparent-dark-text.svg" />
+    <img alt="reapmd logo" src="./assets/logo-horizontal-transparent-dark-text.svg" width="240" />
+  </picture>
+</p>
+
 # reapmd
 
 > Turn heavy PDFs into crisp, LLM-ready Markdown — completely offline.
@@ -40,6 +48,7 @@ The default `--workers 0` alternative selects the worker count automatically fro
 
 ### Folders
 
+- `assets/`: Project logo files in SVG format with the `Plus Jakarta Sans` font.
 - `scripts/`: Converter (`converter.py`), CLI (`reapmd.py`), runtime discovery (`runtime.py`), setup (`setup.py`), release packager (`package_release.py`), and installer (`install.py`).
 - `references/`: Deployment guide ([Deployment Instructions](./references/deployment.md)) and offline license texts (`references/licenses/`).
 
@@ -80,7 +89,7 @@ You can open an issue to report a bug or a problem. This project does not accept
 
 Copyright 2027 Viktar Hryhoryeu. Read [NOTICE](./NOTICE) for the full copyright notice and license boundary statement.
 
-`reapmd` project files use the **PolyForm Noncommercial License 1.0.0** ([LICENSE](./LICENSE), https://polyformproject.org/licenses/noncommercial/1.0.0). That license applies only to `reapmd` files. Third-party Python packages, native libraries, and offline model weights keep their own upstream licenses.
+`reapmd` project files use the **PolyForm Noncommercial License 1.0.0** ([LICENSE](./LICENSE), https://polyformproject.org/licenses/noncommercial/1.0.0). That license applies only to `reapmd` files. Third-party Python packages, native libraries, offline model weights, and third-party fonts keep their own upstream licenses.
 
 A different commercial license is necessary for commercial use. Read [LICENSE-COMMERCIAL.md](./LICENSE-COMMERCIAL.md) for standard commercial terms. To get a commercial license, send an email to `contact@jackdojade.top` or go to https://reapmd.jackdojade.top.
 
@@ -92,3 +101,4 @@ Key third-party components (complete list in [NOTICE](./NOTICE)):
 - **Weak-copyleft packages (file-level)**: `certifi` (MPL-2.0) and `tqdm` (MIT and MPL-2.0).
 - **Weak-copyleft native or vendored libraries**: `opencv-python-headless` (FFmpeg LGPL-2.1+, plus Intel IPP ICV on x86/x86_64 wheels), `shapely` (GEOS LGPL-2.1), `scipy` (`libquadmath` LGPL-2.1+ and `GCC-exception-3.1`), `lxml` (static `libiconv` LGPL-2.1 and two unlicensed `isoschematron` XSL files in official wheels), and `setuptools` (`setuptools/_vendor/autocommand` LGPL-3.0 and `setuptools/config/_validate_pyproject` MPL-2.0).
 - **Offline ML models**: `docling-layout-heron` (Apache-2.0), `docling-models` / TableFormer (CDLA-Permissive-2.0), `CodeFormulaV2` (CDLA-Permissive-2.0), `DocumentFigureClassifier-v2.0` (Apache-2.0), and `RapidOCR` / `PaddleOCR` weights (Apache-2.0). Proprietary third-party fonts are not included.
+- **Fonts**: `Plus Jakarta Sans` (SIL Open Font License 1.1, `OFL-1.1`, full text in [references/licenses/OFL-1.1.txt](./references/licenses/OFL-1.1.txt)) for the `reapmd` logo and visual materials.

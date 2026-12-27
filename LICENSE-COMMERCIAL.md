@@ -21,7 +21,8 @@ Required Notice: Copyright 2027 Viktar Hryhoryeu
 - **Software**: The `reapmd` source code, scripts, and documentation authored by
   Licensor, excluding Third-Party Components.
 - **Third-Party Components**: All external Python packages, native libraries,
-  and machine-learning model weights listed in `NOTICE` and `references/licenses/`.
+  machine-learning model weights, and third-party fonts (such as `OFL-1.1` font
+  software) listed in `NOTICE` and `references/licenses/`.
 - **Order Form**: A written commercial license quote, invoice, checkout receipt,
   or agreement executed by Licensor and Licensee specifying the licensed scope
   (such as authorized users, seats, organizational entities, deployment rights,
@@ -72,9 +73,9 @@ documentation owned by Licensor.
 
 Third-Party Components — including third-party Python packages, bundled native
 libraries (such as MIT, Apache-2.0, BSD, MPL-2.0, and LGPL-2.1/LGPL-3.0
-components), and offline machine-learning model weights — remain governed
-exclusively by their respective upstream licenses listed in `NOTICE` and
-`references/licenses/`.
+components), offline machine-learning model weights, and third-party fonts (such
+as `Plus Jakarta Sans` under `OFL-1.1`) — remain governed exclusively by their
+respective upstream licenses listed in `NOTICE` and `references/licenses/`.
 
 Unless explicitly stated otherwise in the Order Form, Licensor delivers the
 Software in **source-only form (Scope A)** and does not distribute third-party

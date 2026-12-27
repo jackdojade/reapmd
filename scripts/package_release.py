@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Required Notice: Copyright 2027 Viktar Hryhoryeu
-"""Build a clean, portable deployment archive in ./release/."""
+"""Build a clean, portable deployment archive in ./private/release/."""
 
 from __future__ import annotations
 
@@ -20,14 +20,16 @@ INCLUDE_FILES = (
     "SKILL.md",
     "pyproject.toml",
     ".gitignore",
-    "input/.gitkeep",
-    "output/.gitkeep",
+    "assets/logo.svg",
+    "assets/logo-horizontal-transparent-dark-text.svg",
+    "assets/logo-horizontal-transparent-light-text.svg",
 )
 MANDATORY_FILES = ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE")
 MANDATORY_LICENSE_REFS = (
     "references/licenses/Apache-2.0.txt",
     "references/licenses/CDLA-Permissive-2.0.txt",
     "references/licenses/MODEL_NOTICES.md",
+    "references/licenses/OFL-1.1.txt",
     "references/licenses/RAPIDOCR_MODEL_LICENSES.md",
 )
 INCLUDE_DIRS = ("scripts", "references")
@@ -50,7 +52,7 @@ def _validate_release_inputs(root: Path) -> None:
 
 def build_release_zip(version: str = DEFAULT_VERSION) -> Path:
     _validate_release_inputs(ROOT)
-    release_dir = ROOT / "release"
+    release_dir = ROOT / "private" / "release"
     release_dir.mkdir(parents=True, exist_ok=True)
     zip_path = release_dir / f"reapmd-v{version}.zip"
     prefix = f"reapmd-v{version}"
@@ -80,7 +82,7 @@ def build_release_zip(version: str = DEFAULT_VERSION) -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build portable reapmd deployment zip in ./release/.")
+    parser = argparse.ArgumentParser(description="Build portable reapmd deployment zip in ./private/release/.")
     parser.add_argument("--version", default=DEFAULT_VERSION, help=f"Release version string (default: {DEFAULT_VERSION})")
     args = parser.parse_args()
     build_release_zip(version=args.version)

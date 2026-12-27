@@ -29,15 +29,16 @@ ALLOW_FILES = (
     "SKILL.md",
     "pyproject.toml",
     ".gitignore",
-    "input/.gitkeep",
-    "output/.gitkeep",
+    "assets/logo.svg",
+    "assets/logo-horizontal-transparent-dark-text.svg",
+    "assets/logo-horizontal-transparent-light-text.svg",
 )
 ALLOW_DIRS = ("scripts", "references")
 EXCLUDE_PARTS = {"__pycache__", ".DS_Store", ".pytest_cache", "ste_glossary.txt"}
 
 
 def _copy_allowlist(src: Path, dst: Path) -> None:
-    """Copy only clean skill files (never input/ PDFs, output/, .models/, .venv/, .git/, or release/)."""
+    """Copy only clean skill files (never private/, .models/, .venv/, or .git/)."""
     dst.mkdir(parents=True, exist_ok=True)
     for rel in ALLOW_FILES:
         src_file = src / rel
