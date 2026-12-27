@@ -20,7 +20,6 @@ INCLUDE_FILES = (
     "SKILL.md",
     "pyproject.toml",
     ".gitignore",
-    "assets/logo.svg",
     "assets/logo-horizontal-transparent-dark-text.svg",
     "assets/logo-horizontal-transparent-light-text.svg",
 )

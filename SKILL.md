@@ -15,7 +15,7 @@ Use this tool to change PDF files into clean Markdown for LLM input. Operate all
 
 By default, output Markdown files and `<stem>_assets/` folders stay in the same directory as each input PDF. Use `--output` to select a different folder.
 
-- `./assets`: Project logo (`logo.svg`).
+- `./assets`: Project logo files in SVG format.
 - `./scripts`: Tool, setup, install, and release scripts.
 - `./references`: Deployment instructions and offline license texts.
 
