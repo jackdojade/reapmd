@@ -1,0 +1,159 @@
+name: CI and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*.*.*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate syntax, metadata, licenses, and archive
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.9 (launcher compatibility)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: Compile thin launcher and utility scripts on Python 3.9
+        run: |
+          python3 -m py_compile \
+            scripts/__init__.py \
+            scripts/reapmd.py \
+            scripts/runtime.py \
+            scripts/setup.py \
+            scripts/install.py \
+            scripts/package_release.py
+
+      - name: Set up Python 3.10 (runtime compatibility)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Compile all Python scripts on Python 3.10
+        run: python3 -m compileall -q scripts
+
+      - name: Validate manifests, version sync, licenses, and hygiene
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          from pathlib import Path
+
+          root = Path(".")
+
+          pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+          m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.M)
+          assert m, "Missing version in pyproject.toml"
+          version = m.group(1)
+
+          init_py = (root / "scripts" / "__init__.py").read_text(encoding="utf-8")
+          assert f'__version__ = "{version}"' in init_py, "scripts/__init__.py version mismatch"
+
+          converter_py = (root / "scripts" / "converter.py").read_text(encoding="utf-8")
+          assert f'CONVERTER_VERSION = "reapmd/{version}"' in converter_py, "CONVERTER_VERSION mismatch"
+
+          pkg_py = (root / "scripts" / "package_release.py").read_text(encoding="utf-8")
+          assert f'DEFAULT_VERSION = "{version}"' in pkg_py, "DEFAULT_VERSION mismatch"
+
+          deploy_md = (root / "references" / "deployment.md").read_text(encoding="utf-8")
+          assert f"reapmd-v{version}.zip" in deploy_md, "references/deployment.md archive version mismatch"
+          stale = set(re.findall(r"reapmd-v([0-9]+\.[0-9]+\.[0-9]+)\.zip", deploy_md)) - {version}
+          assert not stale, f"Stale archive versions in references/deployment.md: {sorted(stale)}"
+
+          plugin = json.loads((root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+          assert plugin["name"] == "reapmd", "plugin.json name mismatch"
+          assert plugin["version"] == version, "plugin.json version mismatch"
+
+          marketplace = json.loads((root / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+          assert marketplace["name"] == "reapmd", "marketplace.json name mismatch"
+          assert marketplace["metadata"]["version"] == version, "marketplace.json metadata.version mismatch"
+          assert marketplace["plugins"][0]["version"] == version, "marketplace.json plugin version mismatch"
+
+          for req in ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE", "CONTRIBUTING.md", "SKILL.md", "README.md"):
+              assert (root / req).is_file(), f"Missing mandatory file: {req}"
+
+          notice = (root / "NOTICE").read_text(encoding="utf-8")
+          assert notice.startswith("Required Notice: Copyright 2027 Viktar Hryhoryeu"), "NOTICE line 1 mismatch"
+
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          forbidden_patterns = ("private/", "AGENTS.md", "CLAUDE.md", "ste_glossary", "ste100", ".pdf")
+          bad = [p for p in tracked if any(tok in p for tok in forbidden_patterns)]
+          assert not bad, f"Forbidden tracked files: {bad}"
+
+          print(f"All validation checks passed for version {version} ({len(tracked)} tracked files).")
+          PY
+
+      - name: Build and verify Scope A release archive
+        run: |
+          python3 scripts/package_release.py
+          python3 - <<'PY'
+          import re
+          import zipfile
+          from pathlib import Path
+
+          pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
+          version = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.M).group(1)
+          zip_path = Path("private/release") / f"reapmd-v{version}.zip"
+          assert zip_path.is_file(), f"Missing {zip_path}"
+          prefix = f"reapmd-v{version}/"
+          with zipfile.ZipFile(zip_path) as zf:
+              names = zf.namelist()
+          for required in ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE", "CONTRIBUTING.md", "SKILL.md", "references/licenses/OFL-1.1.txt"):
+              assert prefix + required in names, f"Missing {required} in archive"
+          forbidden = ("AGENTS.md", "CLAUDE.md", "ste_glossary", "ste100", "private/", ".git/")
+          bad = [n for n in names if any(tok in n for tok in forbidden)]
+          assert not bad, f"Forbidden files in archive: {bad}"
+          print(f"Archive OK: {zip_path} ({len(names)} entries)")
+          PY
+
+  release:
+    name: Publish Scope A GitHub Release
+    needs: validate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Verify tag matches project version and build archive
+        id: build
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PY_VERSION="$(python3 -c 'import re, pathlib; print(re.search(r"^version\s*=\s*\"([^\"]+)\"", pathlib.Path("pyproject.toml").read_text(), re.M).group(1))')"
+          if [ "$TAG_VERSION" != "$PY_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match pyproject.toml ($PY_VERSION)" >&2
+            exit 1
+          fi
+          python3 scripts/package_release.py --version "$TAG_VERSION"
+          cd private/release
+          sha256sum "reapmd-v${TAG_VERSION}.zip" > "reapmd-v${TAG_VERSION}.zip.sha256"
+          echo "version=${TAG_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release with archive and SHA-256 checksum
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            private/release/reapmd-v${{ steps.build.outputs.version }}.zip
+            private/release/reapmd-v${{ steps.build.outputs.version }}.zip.sha256

@@ -1,0 +1,24 @@
+{
+  "name": "reapmd",
+  "version": "1.2.0",
+  "description": "Offline PDF-to-Markdown tool for LLMs with table, LaTeX equation, and figure preservation and automatic boilerplate removal.",
+  "author": {
+    "name": "Viktar Hryhoryeu",
+    "email": "contact@jackdojade.top",
+    "url": "https://reapmd.jackdojade.top"
+  },
+  "homepage": "https://reapmd.jackdojade.top",
+  "repository": "https://github.com/jackdojade/reapmd",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "keywords": [
+    "pdf",
+    "markdown",
+    "llm",
+    "offline",
+    "ocr",
+    "latex",
+    "docling",
+    "agent-skills"
+  ],
+  "skills": "./"
+}

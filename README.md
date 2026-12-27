@@ -12,6 +12,8 @@
 
 `reapmd` is an offline PDF-to-Markdown tool for LLM data input. It operates locally on macOS, Linux, and Windows without internet access.
 
+> Free for noncommercial use ([LICENSE](./LICENSE)). A commercial license is necessary for commercial use ([LICENSE-COMMERCIAL.md](./LICENSE-COMMERCIAL.md)).
+
 ## Key Features
 
 - **LLM-optimized Markdown**: YAML frontmatter gives page, table, formula, and figure counts, and a line-indexed `toc` for fast section jumps.
@@ -20,6 +22,37 @@
 - **Boilerplate removal**: Cross-page spatial analysis and `DocumentFigureClassifier` remove repeatable headers, footers, page numbers, vendor logos, QR codes, barcodes, and legal-section icons.
 - **Minimal disk writes**: In-memory image work, a SHA-256 content-hash cache, image deduplication, and write-if-changed logic decrease SSD and HDD wear.
 - **100% offline operation**: Local model caches and `HF_HUB_OFFLINE=1` prevent all network traffic.
+
+## Example Output
+
+The Markdown output includes YAML frontmatter, a line-indexed `toc`, LaTeX equations, and relative figure links.
+
+```markdown
+---
+source_pdf: "example.pdf"
+source_sha256: "e3b0c442..."
+converter: "reapmd/1.2.0"
+title: "Filter Design Note"
+pages: 12
+tables: 3
+formulas: 4
+figures: 2
+header_footer_lines_removed: 24
+boilerplate_images_omitted: 11
+ocr_used: false
+render_dpi: 250
+image_format: "png"
+toc:
+  - { level: 1, title: "1. Transfer Function", page: 1, lines: "L18-L64" }
+  - { level: 2, title: "2. Step Response", page: 4, lines: "L65-L120" }
+---
+
+## 1. Transfer Function
+
+$$H(s) = \frac{1}{1 + sRC}$$
+
+![Figure 1: Step response](./example_assets/fig_01.png)
+```
 
 ## Worker and Device Behavior
 
@@ -48,11 +81,27 @@ The default `--workers 0` alternative selects the worker count automatically fro
 
 ### Folders
 
+- `.claude-plugin/`: Plugin and marketplace manifests (`plugin.json` and `marketplace.json`).
+- `.github/`: GitHub Actions workflow for validation and release archives.
 - `assets/`: Project logo files in SVG format with the `Plus Jakarta Sans` font.
 - `scripts/`: Converter (`converter.py`), CLI (`reapmd.py`), runtime discovery (`runtime.py`), setup (`setup.py`), release packager (`package_release.py`), and installer (`install.py`).
 - `references/`: Deployment guide ([Deployment Instructions](./references/deployment.md)) and offline license texts (`references/licenses/`).
 
 ## Quick Start
+
+Install the skill with `npx skills` for AI agents:
+
+```bash
+npx skills add jackdojade/reapmd
+```
+
+For Claude Code plugins, add the marketplace from GitHub:
+
+```text
+/plugin marketplace add jackdojade/reapmd
+```
+
+Then prepare the local offline runtime on your machine:
 
 1. Install Python 3.10 or newer (or `uv`). Thin launcher scripts stay compatible with macOS system Python 3.9 when a Python 3.10+ runtime is available.
 2. Prepare the Python environment and cache offline models one time while online:
