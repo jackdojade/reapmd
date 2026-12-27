@@ -82,10 +82,13 @@ Examine each output Markdown file adjacent to its source PDF (or in the `--outpu
 
 ## License and Related Documents
 
-Required Notice: Copyright 2026 Viktar Hryhoryeu
+Required Notice: Copyright 2027 Viktar Hryhoryeu
 
 `reapmd` project files use the PolyForm Noncommercial License 1.0.0:
 https://polyformproject.org/licenses/noncommercial/1.0.0
 
+A different commercial license is necessary for commercial use (see `LICENSE-COMMERCIAL.md`, `contact@jackdojade.top`, https://reapmd.jackdojade.top).
+
 - [Deployment Guide](./references/deployment.md)
-- [LICENSE](./LICENSE) and [NOTICE](./NOTICE)
+- [LICENSE](./LICENSE), [LICENSE-COMMERCIAL.md](./LICENSE-COMMERCIAL.md), and [NOTICE](./NOTICE)
+- [CONTRIBUTING.md](./CONTRIBUTING.md)

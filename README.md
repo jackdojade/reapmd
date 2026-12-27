@@ -27,11 +27,16 @@ The default `--workers 0` alternative selects the worker count automatically fro
 
 ### Core Files
 
-- `LICENSE`: Full text of the PolyForm Noncommercial License 1.0.0.
-- `NOTICE`: Official notice of copyright, license boundaries, and third-party attributions.
 - `README.md`: Project documentation in ASD-STE100 Issue 9.
 - `SKILL.md`: Agent skill instructions.
 - `pyproject.toml`: Python package metadata with PEP 639 license declarations.
+
+### Legal and Contribution Files
+
+- `LICENSE`: Full text of the PolyForm Noncommercial License 1.0.0.
+- `LICENSE-COMMERCIAL.md`: Standard terms and contact information for a commercial license.
+- `NOTICE`: Official notice of copyright, license boundaries, and third-party attributions.
+- `CONTRIBUTING.md`: Policy for issues, bug reports, and pull requests.
 
 ### Folders
 
@@ -67,17 +72,23 @@ python3 scripts/install.py
 
 For air-gapped machines and wheel supply rules, read [Deployment Instructions](./references/deployment.md).
 
+## Contributions
+
+You can open an issue to report a bug or a problem. This project does not accept pull requests (PRs) or external code changes. Read [CONTRIBUTING.md](./CONTRIBUTING.md) for more information.
+
 ## License and Third-Party Attributions
 
-Copyright 2026 Viktar Hryhoryeu. Read [NOTICE](./NOTICE) for the full copyright notice and license boundary statement.
+Copyright 2027 Viktar Hryhoryeu. Read [NOTICE](./NOTICE) for the full copyright notice and license boundary statement.
 
 `reapmd` project files use the **PolyForm Noncommercial License 1.0.0** ([LICENSE](./LICENSE), https://polyformproject.org/licenses/noncommercial/1.0.0). That license applies only to `reapmd` files. Third-party Python packages, native libraries, and offline model weights keep their own upstream licenses.
 
-Source-only supply (Scope A) is the recommended external release method. Recipients install Python dependencies from PyPI and download model weights directly from upstream sources.
+A different commercial license is necessary for commercial use. Read [LICENSE-COMMERCIAL.md](./LICENSE-COMMERCIAL.md) for standard commercial terms. To get a commercial license, send an email to `contact@jackdojade.top` or go to https://reapmd.jackdojade.top.
+
+Source-only supply (Scope A) is the standard release method for noncommercial and commercial users. Recipients install Python dependencies from PyPI and download model weights directly from upstream sources. Air-gapped deployments prepare an internal offline cache on an online machine in the same organization (Scope B1).
 
 Key third-party components (complete list in [NOTICE](./NOTICE)):
 
-- **Permissive packages**: `docling-slim`, `docling-core`, `docling-parse`, and `docling-ibm-models` (MIT), `pypdfium2` (Apache-2.0 / BSD-3-Clause), `Pillow` (MIT-CMU), `RapidOCR` (Apache-2.0), `PyTorch` (BSD-3-Clause with multi-license bundled dependencies), `Transformers` (Apache-2.0), `NumPy` (BSD-3-Clause with `GCC-exception-3.1`), and Windows `pywin32` (PSF-2.0).
+- **Permissive packages**: `docling-slim`, `docling-core`, `docling-parse`, `docling-ibm-models` (MIT), `doclang` (Apache-2.0), `pypdfium2` (Apache-2.0 / BSD-3-Clause), `Pillow` (MIT-CMU), `RapidOCR` (Apache-2.0), `PyTorch` (BSD-3-Clause), `Transformers` (Apache-2.0), `NumPy` (BSD-3-Clause), and `pywin32` (PSF-2.0).
 - **Weak-copyleft packages (file-level)**: `certifi` (MPL-2.0) and `tqdm` (MIT and MPL-2.0).
-- **Weak-copyleft native or vendored libraries**: `opencv-python-headless` (FFmpeg LGPL-2.1+), `shapely` (GEOS LGPL-2.1), `scipy` (`libquadmath` LGPL-2.1+ and `GCC-exception-3.1`), `lxml` (static `libiconv` LGPL-2.1 and two unlicensed `isoschematron` XSL files in official wheels), and `setuptools` (`autocommand` LGPL-3.0 and `validate-pyproject` MPL-2.0).
+- **Weak-copyleft native or vendored libraries**: `opencv-python-headless` (FFmpeg LGPL-2.1+, plus Intel IPP ICV on x86/x86_64 wheels), `shapely` (GEOS LGPL-2.1), `scipy` (`libquadmath` LGPL-2.1+ and `GCC-exception-3.1`), `lxml` (static `libiconv` LGPL-2.1 and two unlicensed `isoschematron` XSL files in official wheels), and `setuptools` (`setuptools/_vendor/autocommand` LGPL-3.0 and `setuptools/config/_validate_pyproject` MPL-2.0).
 - **Offline ML models**: `docling-layout-heron` (Apache-2.0), `docling-models` / TableFormer (CDLA-Permissive-2.0), `CodeFormulaV2` (CDLA-Permissive-2.0), `DocumentFigureClassifier-v2.0` (Apache-2.0), and `RapidOCR` / `PaddleOCR` weights (Apache-2.0). Proprietary third-party fonts are not included.

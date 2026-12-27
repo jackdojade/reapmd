@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """Cross-platform setup, offline model bundle, and third-party license manager for reapmd.
 
 Usage:
@@ -30,6 +30,7 @@ if str(ROOT) not in sys.path:
 
 from scripts.runtime import (
     PROPRIETARY_FONT_EXTS,
+    REQUIRED_MODEL_SUBDIRS,
     check_models_complete,
     find_docling_models,
     find_docling_python,
@@ -215,7 +216,11 @@ def export_models_archive(models_dir: Path, archive_path: Path, py_exe: Path | N
         rapid_licenses_bytes = (LICENSES_REF_DIR / "RAPIDOCR_MODEL_LICENSES.md").read_bytes()
 
     with tarfile.open(archive_path, "w:gz") as tf:
-        tf.add(models_dir, arcname="models", filter=_model_tar_filter)
+        for subdir_name in REQUIRED_MODEL_SUBDIRS:
+            subdir = models_dir / subdir_name
+            if not subdir.is_dir():
+                raise FileNotFoundError(f"Mandatory model directory is missing: {subdir}")
+            tf.add(subdir, arcname=f"models/{subdir_name}", filter=_model_tar_filter)
         for fname in MODEL_LICENSE_FILES:
             data = (
                 rapid_licenses_bytes
@@ -231,13 +236,23 @@ def export_models_archive(models_dir: Path, archive_path: Path, py_exe: Path | N
     with tarfile.open(archive_path, "r:gz") as tf:
         names = tf.getnames()
     bad_entries = [n for n in names if _is_excluded_model_member(n)]
+    allowed_top_dirs = set(REQUIRED_MODEL_SUBDIRS) | {"LICENSES"}
+    unexpected_top_dirs = sorted(
+        {
+            parts[1]
+            for n in names
+            for parts in (Path(n.replace("\\", "/")).parts,)
+            if len(parts) >= 2 and parts[0] == "models" and parts[1] not in allowed_top_dirs
+        }
+    )
     expected_licenses = [f"models/LICENSES/{f}" for f in MODEL_LICENSE_FILES]
     missing_licenses = [p for p in expected_licenses if p not in names]
-    if bad_entries or missing_licenses:
+    if bad_entries or unexpected_top_dirs or missing_licenses:
         archive_path.unlink(missing_ok=True)
         raise RuntimeError(
             f"Exported model archive failed compliance checks: "
-            f"excluded_present={bad_entries}, missing_licenses={missing_licenses}"
+            f"excluded_present={bad_entries}, unexpected_top_dirs={unexpected_top_dirs}, "
+            f"missing_licenses={missing_licenses}"
         )
 
     sz_mb = archive_path.stat().st_size / (1024 * 1024)
@@ -321,6 +336,28 @@ def copy_dist_notices(dist_info_dir: Path, label: str) -> int:
         copied += 1
     return copied
 
+SKIP_INTERNAL_EXTS = {".py", ".pyc", ".pyo", ".so", ".dylib", ".dll", ".pyd"}
+
+def copy_pkg_internal_notices(dist, label: str) -> int:
+    copied = 0
+    target_root = packages_out / safe_dir(label) / "pkg_notices"
+    for f in dist.files or []:
+        rel_str = str(f).replace("\\", "/")
+        if ".dist-info/" in rel_str or "_vendor/" in rel_str:
+            continue
+        p = Path(dist.locate_file(f))
+        if not p.is_file():
+            continue
+        if p.suffix.lower() in SKIP_INTERNAL_EXTS:
+            continue
+        if not p.name.lower().startswith(NOTICE_PREFIXES):
+            continue
+        dst = target_root / rel_str
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, dst)
+        copied += 1
+    return copied
+
 def get_license_label(dist_info_dir: Path) -> str:
     meta = dist_info_dir / "METADATA"
     if not meta.is_file():
@@ -364,10 +401,11 @@ for dist in sorted(md.distributions(), key=lambda d: (d.metadata.get("Name") or 
         continue
     seen.add(key)
     lic = get_license_label(dist_path)
-    cnt = copy_dist_notices(dist_path, f"{name}-{ver}")
+    label = f"{name}-{ver}"
+    cnt = copy_dist_notices(dist_path, label) + copy_pkg_internal_notices(dist, label)
     rows.append((name, ver, lic, cnt, "site-packages"))
 
-# Capture vendored packages inside setuptools/_vendor (e.g. autocommand LGPL-3.0, validate-pyproject MPL-2.0)
+# Capture vendored packages inside setuptools/_vendor (e.g. autocommand LGPL-3.0)
 for base in map(Path, sys.path):
     vendor_dir = base / "setuptools" / "_vendor"
     if not vendor_dir.is_dir():
@@ -380,6 +418,29 @@ for base in map(Path, sys.path):
         cnt = copy_dist_notices(di, label)
         rows.append((f"setuptools/_vendor/{di.stem}", "", lic, cnt, "setuptools/_vendor"))
 
+# Capture setuptools/config validate-pyproject MPL-2.0 NOTICE files (no .dist-info in setuptools 84+)
+vp_copied = 0
+vp_seen = set()
+vp_target_root = packages_out / "setuptools_config__validate_pyproject"
+for base in map(Path, sys.path):
+    for rel_notice in (
+        "setuptools/config/NOTICE",
+        "setuptools/config/_validate_pyproject/NOTICE",
+    ):
+        src_notice = base / rel_notice
+        if not src_notice.is_file():
+            continue
+        resolved = src_notice.resolve()
+        if resolved in vp_seen:
+            continue
+        vp_seen.add(resolved)
+        dst = vp_target_root / rel_notice
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_notice, dst)
+        vp_copied += 1
+if vp_copied > 0:
+    rows.append(("setuptools/config/_validate_pyproject", "", "MPL-2.0", vp_copied, "setuptools/config"))
+
 lines = [
     "# Third-Party Wheel Compliance Manifest",
     "",
@@ -391,10 +452,11 @@ lines = [
     "- **Scope A (Source-only `git` / `reapmd-v*.zip`)**: Recommended for all external distribution. Triggers no third-party binary or LGPL corresponding-source obligations.",
     "- **Scope B1 (Internal air-gapped deployment — same legal entity or personal offline machines)**: Not external conveying; keep clean model archives (no proprietary fonts) and `models/LICENSES/`.",
     "- **Scope B2 (External third-party air-gapped wheel-cache redistribution)**: Accompany wheels with:",
-    "  1. This folder (all 9 verbatim license texts in `licenses/` and upstream notices in `packages/`).",
-    "  2. **Actual corresponding source archives on the same medium OR a binding 3-year written offer** for all LGPL components (`FFmpeg-LGPL` in `opencv-python-headless`, `GEOS` in `shapely`, `libquadmath` in `scipy`, `autocommand` in `setuptools/_vendor`, and `libiconv`+`lxml` if shipped) plus MPL-2.0 source availability (`certifi`, `tqdm`, `validate-pyproject`). Third-party URLs alone do not satisfy offline LGPL source delivery.",
+    "  1. This folder (all 9 verbatim license texts in `licenses/` and upstream notices in `packages/`, including `docling-parse` static C/C++ notices: `qpdf` Apache-2.0, `FreeType` FTL, `Blend2D` Zlib, `OpenJPEG` BSD-2-Clause, `libjpeg-turbo` IJG/BSD-3-Clause, and Adobe `cmap-resources` BSD-3-Clause).",
+    "  2. **Actual corresponding source archives on the same medium OR a binding 3-year written offer** for all LGPL components (`FFmpeg-LGPL` in `opencv-python-headless`, `GEOS` in `shapely`, `libquadmath` in `scipy`, `autocommand` in `setuptools/_vendor`, and `libiconv`+`lxml` if shipped) plus MPL-2.0 source availability (`certifi`, `tqdm`, `setuptools/config/_validate_pyproject`). Third-party URLs alone do not satisfy offline LGPL source delivery.",
     "  3. Dynamically swappable library layout (do not freeze into a single-file static executable without LGPL relinking materials).",
     "  4. For `lxml` wheels shipped externally: rebuild dynamically against system `libiconv` and strip `lxml/isoschematron/resources/xsl/{RNG2Schtrn.xsl,XSD2Schtrn.xsl}` (marked unlicensed upstream).",
+    "  5. For x86/x86_64 `opencv-python-headless` wheels shipped externally: official wheels statically link Intel IPP ICV under the Intel Simplified Software License (binary-only, prohibits reverse engineering, creating tension with LGPL-2.1 §6 alongside FFmpeg). Rebuild `opencv-python-headless` from source with `-DWITH_IPP=OFF` (and optionally `-DWITH_FFMPEG=OFF`, since `reapmd` processes static images only).",
     "",
     f"## Installed Package Inventory ({len(rows)} entries)",
     "",

@@ -1,4 +1,4 @@
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """Cross-platform offline runtime and Docling model cache discovery."""
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """OS-agnostic installer that links or copies the reapmd skill into agent skill directories."""
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ TARGET_ROOTS = (
 
 ALLOW_FILES = (
     "LICENSE",
+    "LICENSE-COMMERCIAL.md",
+    "CONTRIBUTING.md",
     "NOTICE",
     "README.md",
     "SKILL.md",
@@ -56,7 +58,7 @@ def _copy_allowlist(src: Path, dst: Path) -> None:
             dst_item = dst / rel_item
             dst_item.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(item, dst_item)
-    for required in ("LICENSE", "NOTICE"):
+    for required in ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE"):
         if not (dst / required).is_file():
             raise FileNotFoundError(f"Mandatory license file missing after copy install: {dst / required}")
 

@@ -49,7 +49,9 @@ python3 scripts/install.py
 
 When you supply `reapmd` or its dependencies, follow the correct scope.
 
-### Scope A — Source-Only Supply (Recommended Externally)
+### Scope A — Source-Only Supply (Standard External Release)
+
+Scope A is the standard supply method for noncommercial and commercial releases.
 
 1. Supply only the Git repository or the `reapmd-v1.2.0.zip` release archive.
 2. Tell external recipients to install Python dependencies from PyPI and download model weights with `scripts/setup.py --prefetch-models`.
@@ -58,9 +60,9 @@ Source-only supply prevents third-party binary supply and LGPL related-source ob
 
 ### Scope B1 — Internal Air-Gapped Deployment
 
-Use this procedure for offline machines in the same legal entity or for personal offline machines.
+Use this standard air-gapped procedure for commercial and personal offline machines in one legal entity. Prepare the Python wheel cache and model archive on an internal online machine, then copy them offline.
 
-1. On a machine with cached models, export a clean model bundle (removes non-free fonts automatically and adds `models/LICENSES/`):
+1. On a machine with cached models, export a clean model bundle (exports only the 5 required model folders, removes non-free fonts automatically, and adds `models/LICENSES/`):
 
 ```bash
 python3 scripts/setup.py --skip-install --export-models /path/to/reapmd-models.tar.gz
@@ -83,7 +85,7 @@ python3 scripts/reapmd.py check-offline
 
 ### Scope B2 — External Third-Party Air-Gapped Wheel Supply
 
-When you supply prebuilt Python wheel caches to external third parties offline, complete all steps below:
+Standard `reapmd` releases do not supply third-party Python wheels externally. This scope applies only when a custom agreement or external distributor supplies prebuilt wheel caches offline. Complete all steps below:
 
 1. Export the license and notice bundle from the correct Python runtime:
 
@@ -96,9 +98,13 @@ python3 scripts/setup.py --skip-install --export-licenses /path/to/third-party-l
 
 Also complete these technical checks:
 
-4. Supply MPL-2.0 source availability for `certifi`, `tqdm`, and `setuptools/_vendor/validate-pyproject`.
+4. Supply MPL-2.0 source availability for `certifi`, `tqdm`, and `setuptools/config/_validate_pyproject`.
 5. Keep LGPL libraries dynamically swappable. Do not freeze the tool into a single-file static executable without LGPL relinking materials.
 6. If you include `lxml` wheels externally, assemble `lxml` dynamically against system `libiconv`. Remove `lxml/isoschematron/resources/xsl/RNG2Schtrn.xsl` and `XSD2Schtrn.xsl`.
+
+For x86 or x86_64 `opencv-python-headless` wheels:
+
+7. Assemble OpenCV from source with `-DWITH_IPP=OFF` (and `-DWITH_FFMPEG=OFF` if optional). This removes the Intel IPP ICV restriction and FFmpeg LGPL obligation.
 
 ## Assemble a Release Archive
 

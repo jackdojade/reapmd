@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 Viktar Hryhoryeu
+Required Notice: Copyright 2027 Viktar Hryhoryeu
 
 License Boundary
 ----------------
@@ -6,15 +6,29 @@ The reapmd project files are licensed under the PolyForm Noncommercial License
 1.0.0:
 https://polyformproject.org/licenses/noncommercial/1.0.0
 
+Commercial use requires a separate commercial license (see
+LICENSE-COMMERCIAL.md, contact@jackdojade.top, https://reapmd.jackdojade.top).
+
 PolyForm Noncommercial License 1.0.0 applies ONLY to reapmd project code and
 documentation. Third-party Python packages, bundled native libraries, and
 offline machine-learning model weights remain governed by their own upstream
 licenses listed below.
 
+Official reapmd releases (both noncommercial and commercial) are delivered
+in source-only form (Scope A). Recipients install third-party Python packages
+from upstream repositories and download model weights directly (or stage an
+internal air-gapped cache under Scope B1).
+
 Third-Party Python Packages (Permissive)
 ----------------------------------------
 - Docling (docling-slim, docling-core, docling-parse, docling-ibm-models)
   Copyright IBM Corp. / LF AI & Data Foundation — MIT License
+  (docling-parse statically links permissive C/C++ libraries: qpdf under
+  Apache-2.0, FreeType under FTL, Blend2D under Zlib, OpenJPEG under
+  BSD-2-Clause, libjpeg-turbo under IJG/BSD-3-Clause, and zlib under Zlib;
+  includes Adobe cmap-resources under BSD-3-Clause)
+- doclang
+  Copyright IBM Corp. / Docling Project — Apache-2.0 License
 - pypdfium2
   Copyright pypdfium2-team / Google PDFium — Apache-2.0 / BSD-3-Clause
   (includes FreeType credit below)
@@ -52,7 +66,11 @@ distribution (Scope A). External redistribution of prebuilt wheel caches
 listed licenses (see references/deployment.md).
 
 - opencv-python-headless
-  Apache-2.0 wrapper; bundles FFmpeg libraries under LGPL-2.1-or-later
+  Apache-2.0 wrapper; official wheels bundle FFmpeg libraries under
+  LGPL-2.1-or-later and, on x86/x86_64 wheels, statically link Intel IPP ICV
+  under the Intel Simplified Software License (binary-only, prohibits reverse
+  engineering; for Scope B2 external x86/x86_64 wheel redistribution, rebuild
+  from source with -DWITH_IPP=OFF and optionally -DWITH_FFMPEG=OFF)
 - shapely
   BSD-3-Clause wrapper; bundles GEOS (libgeos, libgeos_c) under LGPL-2.1
 - scipy
@@ -63,8 +81,8 @@ listed licenses (see references/deployment.md).
   and include two unlicensed isoschematron XSL files (RNG2Schtrn.xsl and
   XSD2Schtrn.xsl) relevant only to external wheel redistribution
 - setuptools (required at runtime by PyTorch)
-  MIT License; vendors autocommand under LGPL-3.0 and validate-pyproject under
-  MPL-2.0
+  MIT License; vendors setuptools/_vendor/autocommand under LGPL-3.0 and
+  setuptools/config/_validate_pyproject (validate-pyproject) under MPL-2.0
 
 Offline Machine-Learning Models
 -------------------------------
@@ -82,9 +100,9 @@ references/licenses/ and exported into model bundles under models/LICENSES/.
   Copyright IBM Corp. / Docling Project (base: Google) — Apache-2.0 License
 - RapidOCR / PaddleOCR weights (PP-OCRv4, PP-OCRv6, ch_ppocr_mobile_v2.0_cls)
   Copyright PaddlePaddle Authors / RapidAI — Apache-2.0 License
-  (format-converted ONNX/PyTorch derivatives per Apache-2.0 Section 4(b);
-  proprietary third-party fonts such as FZYTK.TTF are excluded and not
-  distributed)
+  (includes both ONNX (.onnx) and PyTorch (.pth) format-converted derivatives
+  and character dictionaries per Apache-2.0 Section 4(b); proprietary
+  third-party fonts such as FZYTK.TTF are excluded and not distributed)
 
 FreeType License Credit
 -----------------------

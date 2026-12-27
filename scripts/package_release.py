@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """Build a clean, portable deployment archive in ./release/."""
 
 from __future__ import annotations
@@ -13,6 +13,8 @@ DEFAULT_VERSION = "1.2.0"
 
 INCLUDE_FILES = (
     "LICENSE",
+    "LICENSE-COMMERCIAL.md",
+    "CONTRIBUTING.md",
     "NOTICE",
     "README.md",
     "SKILL.md",
@@ -21,7 +23,7 @@ INCLUDE_FILES = (
     "input/.gitkeep",
     "output/.gitkeep",
 )
-MANDATORY_FILES = ("LICENSE", "NOTICE")
+MANDATORY_FILES = ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE")
 MANDATORY_LICENSE_REFS = (
     "references/licenses/Apache-2.0.txt",
     "references/licenses/CDLA-Permissive-2.0.txt",

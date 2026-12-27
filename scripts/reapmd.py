@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Required Notice: Copyright 2026 Viktar Hryhoryeu
+# Required Notice: Copyright 2027 Viktar Hryhoryeu
 """CLI entrypoint for reapmd — offline, LLM-optimized PDF-to-Markdown converter.
 
 Usage:
