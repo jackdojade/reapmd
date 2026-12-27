@@ -287,6 +287,24 @@ def _cmd_benchmark(
     return 0 if len(ok1) == len(pass1) and total_bytes2 == 0 else 1
 
 
+def _int_range(min_value: int | None = None, max_value: int | None = None):
+    def _parse(raw: str) -> int:
+        try:
+            value = int(raw)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(f"invalid int value: {raw!r}") from exc
+        if min_value is not None and max_value is not None:
+            if value < min_value or value > max_value:
+                raise argparse.ArgumentTypeError(f"must be between {min_value} and {max_value} (got {value})")
+        elif min_value is not None and value < min_value:
+            raise argparse.ArgumentTypeError(f"must be >= {min_value} (got {value})")
+        elif max_value is not None and value > max_value:
+            raise argparse.ArgumentTypeError(f"must be <= {max_value} (got {value})")
+        return value
+
+    return _parse
+
+
 def build_parser(workspace_root: Path | None = None) -> argparse.ArgumentParser:
     root = workspace_root if workspace_root is not None else detect_repo_root()
     default_input: str | None = None
@@ -322,12 +340,12 @@ def build_parser(workspace_root: Path | None = None) -> argparse.ArgumentParser:
         )
         p.add_argument("--output", type=str, default=None, help="Output Markdown file or directory (default: same directory as each input PDF)")
         p.add_argument("--models", type=str, default=None, help="Override local Docling models directory")
-        p.add_argument("--dpi", type=int, default=250, help="Render DPI for cropped figures/graphs (default: 250)")
+        p.add_argument("--dpi", type=_int_range(min_value=72, max_value=600), default=250, help="Render DPI for cropped figures/graphs (72-600, default: 250)")
         p.add_argument("--image-format", choices=("png", "webp"), default="png", help="Asset image format (default: png)")
-        p.add_argument("--chunk-size", type=int, default=24, help="Max pages per Docling convert() call (default: 24)")
+        p.add_argument("--chunk-size", type=_int_range(min_value=1), default=24, help="Max pages per Docling convert() call (>= 1, default: 24)")
         p.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto", help="Compute device (default: auto)")
-        p.add_argument("--batch-size", type=int, default=16, help="Layout/table/OCR/classifier batch size (default: 16)")
-        p.add_argument("--workers", type=int, default=0, help="Parallel worker processes (0 = auto by device, RAM, and workload)")
+        p.add_argument("--batch-size", type=_int_range(min_value=1), default=16, help="Layout/table/OCR/classifier batch size (>= 1, default: 16)")
+        p.add_argument("--workers", type=_int_range(min_value=0), default=0, help="Parallel worker processes (0 = auto by device, RAM, and workload)")
         p.add_argument("--force", action="store_true", help="Reconvert even when input SHA-256 is unchanged")
         p.add_argument("--dry-run", action="store_true", help="List planned conversions without writing files")
         p.add_argument("--report-json", type=str, default=None, help="Optional path to save JSON metrics report")

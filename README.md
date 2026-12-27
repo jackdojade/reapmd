@@ -32,7 +32,7 @@ The Markdown output includes YAML frontmatter, a line-indexed `toc`, LaTeX equat
 ---
 source_pdf: "example.pdf"
 source_sha256: "e3b0c442..."
-converter: "reapmd/1.2.2"
+converter: "reapmd/1.2.3"
 title: "Filter Design Note"
 pages: 12
 tables: 3
@@ -128,7 +128,7 @@ For Claude Code plugins, add the marketplace and install the plugin from GitHub:
 /plugin install reapmd@reapmd
 ```
 
-You can also get the `reapmd-v1.2.2.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
+You can also get the `reapmd-v1.2.3.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
 
 Use the installed `reapmd` package commands when possible. Without installation, use `python3 src/reapmd/cli.py` as an alternative to `reapmd`:
 

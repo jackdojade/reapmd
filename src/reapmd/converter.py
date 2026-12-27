@@ -19,6 +19,7 @@ import gc
 import hashlib
 import importlib.util
 import io
+import json
 import multiprocessing
 import os
 import re
@@ -47,7 +48,7 @@ from docling.datamodel.pipeline_options import (
 )
 from docling.document_converter import DocumentConverter, PdfFormatOption
 
-CONVERTER_VERSION = "reapmd/1.2.2"
+CONVERTER_VERSION = "reapmd/1.2.3"
 PAGE_TOKEN = "<!-- REAPMD_PAGE_BREAK -->"
 
 # Boilerplate figure classification thresholds (docling-project--DocumentFigureClassifier-v2.0)
@@ -176,6 +177,11 @@ class DiskWriteStats:
 
 def _log(msg: str) -> None:
     print(f"[reapmd] {msg}", file=sys.stderr, flush=True)
+
+
+def _debug_log(context: str, exc: BaseException) -> None:
+    if os.environ.get("REAPMD_DEBUG") == "1":
+        _log(f"DEBUG [{context}]: {type(exc).__name__}: {exc}")
 
 
 def _format_duration(seconds: float) -> str:
@@ -765,8 +771,8 @@ def _extract_pdf_outline(pdf_path: Path) -> dict[str, int]:
             if stripped:
                 outline.setdefault(stripped, level)
         doc.close()
-    except Exception:
-        pass
+    except Exception as exc:
+        _debug_log("extract_pdf_outline", exc)
     return outline
 
 
@@ -877,8 +883,8 @@ def _empty_gpu_cache(torch_mod: Any, run_device: str) -> None:
             torch_mod.mps.empty_cache()
         elif run_device == "cuda" and hasattr(torch_mod, "cuda") and hasattr(torch_mod.cuda, "empty_cache"):
             torch_mod.cuda.empty_cache()
-    except Exception:
-        pass
+    except Exception as exc:
+        _debug_log("empty_gpu_cache", exc)
 
 
 def _load_figure_classifier(models_dir: Path, device: str = "auto") -> dict[str, Any] | None:
@@ -894,8 +900,9 @@ def _load_figure_classifier(models_dir: Path, device: str = "auto") -> dict[str,
         import torch
         from transformers import AutoImageProcessor, AutoModelForImageClassification
 
-        processor = AutoImageProcessor.from_pretrained(str(cls_dir), local_files_only=True)
-        model = AutoModelForImageClassification.from_pretrained(str(cls_dir), local_files_only=True)
+        # Offline load only (local_files_only=True + HF_HUB_OFFLINE=1); no Hub download occurs.
+        processor = AutoImageProcessor.from_pretrained(str(cls_dir), local_files_only=True)  # nosec B615
+        model = AutoModelForImageClassification.from_pretrained(str(cls_dir), local_files_only=True)  # nosec B615
         model.eval()
         run_device = _resolve_torch_device(device)
         run_dtype = torch.float32
@@ -1113,7 +1120,8 @@ def _extract_pictures_in_memory(
             try:
                 cap_text = pic.caption_text(doc) if hasattr(pic, "caption_text") else ""
                 caption = normalize_symbols(re.sub(r"\s+", " ", (cap_text or "").strip()))
-            except Exception:
+            except Exception as exc:
+                _debug_log("caption_text", exc)
                 caption = ""
 
             candidates.append(
@@ -1281,13 +1289,12 @@ def _build_frontmatter_and_assemble(
             )
 
     def _render_fm(offset: int) -> list[str]:
-        clean_title = title.replace('"', "'")
         fm = [
             "---",
-            f'source_pdf: "{pdf_name}"',
+            f"source_pdf: {json.dumps(pdf_name, ensure_ascii=False)}",
             f'source_sha256: "{source_sha256}"',
             f'converter: "{CONVERTER_VERSION}"',
-            f'title: "{clean_title}"',
+            f"title: {json.dumps(title, ensure_ascii=False)}",
             f"pages: {pages}",
             f"tables: {tables}",
             f"formulas: {formulas}",
@@ -1303,8 +1310,8 @@ def _build_frontmatter_and_assemble(
             for h in headings[:80]:
                 s_ln = h["start_body_line"] + offset
                 e_ln = h["end_body_line"] + offset
-                ht = h["title"].replace('"', "'")
-                fm.append(f'  - {{ level: {h["level"]}, title: "{ht}", page: {h["page"]}, lines: "L{s_ln}-L{e_ln}" }}')
+                ht = json.dumps(h["title"], ensure_ascii=False)
+                fm.append(f'  - {{ level: {h["level"]}, title: {ht}, page: {h["page"]}, lines: "L{s_ln}-L{e_ln}" }}')
         fm.append("---")
         fm.append("")
         return fm
@@ -1532,8 +1539,8 @@ def _install_code_formula_guard(max_new_tokens: int = 512, target_device: str = 
             eou_id = tokenizer.convert_tokens_to_ids("<end_of_utterance>")
             if isinstance(eou_id, int) and eou_id >= 0:
                 eos_ids.add(eou_id)
-        except Exception:
-            pass
+        except Exception as exc:
+            _debug_log("collect_eos_ids", exc)
         return eos_ids
 
     # 1. Patch Docling 2.156+ TransformersVlmEngine (used by CodeFormulaVlmModel)
@@ -1580,7 +1587,8 @@ def _install_code_formula_guard(max_new_tokens: int = 512, target_device: str = 
             if hasattr(self, "_get_tokenizer"):
                 try:
                     tokenizer = self._get_tokenizer()
-                except Exception:
+                except Exception as exc:
+                    _debug_log("vlm_get_tokenizer", exc)
                     tokenizer = None
             if tokenizer is None:
                 tokenizer = getattr(getattr(self, "processor", None), "tokenizer", None)
@@ -2076,7 +2084,8 @@ def _get_total_ram_gb() -> float | None:
             phys_pages = os.sysconf("SC_PHYS_PAGES")
             if isinstance(page_size, int) and isinstance(phys_pages, int) and page_size > 0 and phys_pages > 0:
                 return (page_size * phys_pages) / (1024.0**3)
-    except Exception:
+    except Exception as exc:
+        _debug_log("get_total_ram_gb", exc)
         return None
     return None
 
@@ -2092,7 +2101,8 @@ def _is_single_gpu_device(device: str) -> bool:
 
             return int(torch.cuda.device_count()) <= 1
         return False
-    except Exception:
+    except Exception as exc:
+        _debug_log("is_single_gpu_device", exc)
         return False
 
 
@@ -2105,7 +2115,8 @@ def _get_cuda_vram_gb(device: str) -> float | None:
 
         props = torch.cuda.get_device_properties(0)
         return float(props.total_memory) / (1024.0**3)
-    except Exception:
+    except Exception as exc:
+        _debug_log("get_cuda_vram_gb", exc)
         return None
 
 
@@ -2115,7 +2126,8 @@ def _fast_page_count(pdf_path: Path) -> int:
     try:
         doc = pdfium.PdfDocument(str(pdf_path))
         return len(doc)
-    except Exception:
+    except Exception as exc:
+        _debug_log("fast_page_count", exc)
         return 0
     finally:
         if doc is not None:

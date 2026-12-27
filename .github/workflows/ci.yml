@@ -51,6 +51,14 @@ jobs:
       - name: Compile all Python scripts on Python 3.10
         run: python3 -m compileall -q src
 
+      - name: Run stdlib unit and smoke test suite
+        run: python3 -m unittest discover -s src/tests -v
+
+      - name: Run Python SAST scan (Bandit)
+        run: |
+          python3 -m pip install --upgrade "bandit>=1.7.10"
+          bandit -r src/reapmd src/install.py src/package_release.py -ll -q
+
       - name: Validate manifests, version sync, SkillsMP SKILL.md, licenses, and hygiene
         run: |
           python3 - <<'PY'
@@ -118,7 +126,7 @@ jobs:
           assert marketplace["metadata"]["version"] == version, "marketplace.json metadata.version mismatch"
           assert marketplace["plugins"][0]["version"] == version, "marketplace.json plugin version mismatch"
 
-          for req in ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE", "CONTRIBUTING.md", "SKILL.md", "README.md"):
+          for req in ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE", "CONTRIBUTING.md", "SECURITY.md", "SKILL.md", "README.md"):
               assert (root / req).is_file(), f"Missing mandatory file: {req}"
 
           notice = (root / "NOTICE").read_text(encoding="utf-8")
@@ -160,6 +168,7 @@ jobs:
               bad_w = [n for n in wnames if any(tok in n for tok in forbidden)]
               assert not bad_w, f"Forbidden files in wheel: {bad_w}"
               assert not any(n.startswith("scripts/") for n in wnames), "Top-level scripts/ leaked into wheel"
+              assert not any(n.startswith("tests/") for n in wnames), "tests/ leaked into wheel"
               assert not any(n.endswith(("install.py", "package_release.py")) for n in wnames), "Repo utility leaked into wheel"
               for req in (
                   "reapmd/__init__.py",
@@ -185,6 +194,7 @@ jobs:
               snames = tf.getnames()
               bad_s = [n for n in snames if any(tok in n for tok in forbidden)]
               assert not bad_s, f"Forbidden files in sdist: {bad_s}"
+              assert not any("src/tests/" in n for n in snames), "src/tests/ leaked into sdist"
               prefix = f"reapmd-{version}/"
               for req in ("LICENSE", "LICENSE-COMMERCIAL.md", "NOTICE", "CONTRIBUTING.md", "SKILL.md", "README.md", "pyproject.toml"):
                   assert prefix + req in snames, f"Missing {req} in sdist"
@@ -199,6 +209,13 @@ jobs:
           path: |
             private/release/*.whl
             private/release/*.tar.gz
+
+      - name: Audit installed build and release toolchain (pip-audit, advisory)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          python3 -m pip install --upgrade pip-audit
+          python3 -m pip_audit --local --progress-spinner off
 
       - name: Build and verify Scope A release archive
         run: |

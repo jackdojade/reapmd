@@ -9,6 +9,7 @@ import io
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -206,11 +207,12 @@ def prefetch_models(py_exe: Path, target_dir: Path, cwd: Path | None = None) -> 
     target_dir.mkdir(parents=True, exist_ok=True)
     print(f"[setup] Prefetching offline Docling models into {target_dir}...")
     code = (
+        "import sys; "
         "from pathlib import Path; "
         "from docling.utils.model_downloader import download_models; "
-        f"download_models(output_dir=Path({str(target_dir)!r}), with_rapidocr=True, with_code_formula=True)"
+        "download_models(output_dir=Path(sys.argv[1]), with_rapidocr=True, with_code_formula=True)"
     )
-    _run([str(py_exe), "-c", code], cwd=cwd)
+    _run([str(py_exe), "-c", code, str(target_dir)], cwd=cwd)
     _purge_nonfree_model_assets(target_dir)
 
 
@@ -272,21 +274,63 @@ def export_models_archive(
     print(f"[setup] Exported {archive_path} ({sz_mb:.1f} MB) with LICENSES/ and zero font assets.")
 
 
+def _validate_archive_member(member: tarfile.TarInfo, extract_root: Path) -> Path:
+    """Validate a tar member against Tar Slip, links, devices, FIFOs, and Windows path tricks."""
+    raw_name = member.name
+    if not raw_name or "\x00" in raw_name:
+        raise ValueError(f"Unsafe archive member path: {raw_name!r}")
+    if "\\" in raw_name:
+        raise ValueError(f"Unsafe archive member path (backslash): {raw_name!r}")
+    if raw_name.startswith("/") or re.match(r"^[A-Za-z]:", raw_name):
+        raise ValueError(f"Unsafe archive member path (absolute/drive): {raw_name!r}")
+    if ".." in raw_name.split("/"):
+        raise ValueError(f"Unsafe archive member path (traversal): {raw_name!r}")
+    if member.issym() or member.islnk():
+        raise ValueError(f"Unsafe archive member (link): {raw_name!r}")
+    if member.isdev() or member.isfifo():
+        raise ValueError(f"Unsafe archive member (special file): {raw_name!r}")
+    if not (member.isfile() or member.isdir()):
+        raise ValueError(f"Unsupported archive member type: {raw_name!r}")
+    dest = (extract_root / raw_name).resolve()
+    if dest == extract_root or not dest.is_relative_to(extract_root):
+        raise ValueError(f"Unsafe archive member destination outside target: {raw_name!r}")
+    return dest
+
+
+def _safe_extract_tar_member(tf: tarfile.TarFile, member: tarfile.TarInfo, dest: Path) -> None:
+    """Safely extract one pre-validated directory or regular file without calling extractall."""
+    if member.isdir():
+        dest.mkdir(parents=True, exist_ok=True)
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    src = tf.extractfile(member)
+    if src is None:
+        raise ValueError(f"Could not read archive member: {member.name!r}")
+    with src, dest.open("wb") as out:
+        shutil.copyfileobj(src, out)
+
+
 def import_models_archive(archive_path: Path, target_dir: Path) -> None:
-    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    extract_root = target_dir.parent.resolve()
+    extract_root.mkdir(parents=True, exist_ok=True)
     print(f"[setup] Importing offline models from {archive_path} into {target_dir}...")
     with tarfile.open(archive_path, "r:gz") as tf:
         members = tf.getmembers()
-        for m in members:
-            if m.name.startswith("/") or ".." in Path(m.name).parts:
-                raise ValueError(f"Unsafe archive member path: {m.name}")
-        tf.extractall(path=target_dir.parent)
-    extracted = target_dir.parent / "models"
-    if extracted != target_dir and extracted.is_dir():
-        if target_dir.exists():
-            shutil.rmtree(target_dir)
-        extracted.rename(target_dir)
-    _purge_nonfree_model_assets(target_dir)
+        validated: list[tuple[tarfile.TarInfo, Path]] = [
+            (m, _validate_archive_member(m, extract_root)) for m in members
+        ]
+        if hasattr(tarfile, "data_filter"):
+            tf.extractall(path=extract_root, members=members, filter="data")
+        else:
+            for member, dest in validated:
+                _safe_extract_tar_member(tf, member, dest)
+    extracted = extract_root / "models"
+    resolved_target = target_dir.resolve()
+    if extracted != resolved_target and extracted.is_dir():
+        if resolved_target.exists():
+            shutil.rmtree(resolved_target)
+        extracted.rename(resolved_target)
+    _purge_nonfree_model_assets(resolved_target)
     print(f"[setup] Imported models to {target_dir}")
 
 

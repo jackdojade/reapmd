@@ -30,7 +30,7 @@ You can install `reapmd` from PyPI or from the repository:
 
 For the repository or skill package:
 
-1. Get `reapmd` from Git (`https://github.com/jackdojade/reapmd`), [GitHub Releases](https://github.com/jackdojade/reapmd/releases) (`reapmd-v1.2.2.zip`), `npx skills add jackdojade/reapmd`, or Claude Code `/plugin`.
+1. Get `reapmd` from Git (`https://github.com/jackdojade/reapmd`), [GitHub Releases](https://github.com/jackdojade/reapmd/releases) (`reapmd-v1.2.3.zip`), `npx skills add jackdojade/reapmd`, or Claude Code `/plugin`.
 2. Open a terminal in the target folder.
 3. Operate the setup command to install `docling-slim` dependencies and cache offline models (without installation, use `python3 src/reapmd/cli.py` as an alternative to `reapmd`):
 
@@ -60,7 +60,7 @@ When you supply `reapmd` or its dependencies, follow the correct scope.
 
 Scope A is the standard supply method for noncommercial and commercial releases.
 
-1. Supply only the Git repository, `reapmd-v1.2.2.zip`, its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases), the PyPI `reapmd` package, or agent skill channels.
+1. Supply only the Git repository, `reapmd-v1.2.3.zip`, its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases), the PyPI `reapmd` package, or agent skill channels.
 2. Tell external recipients to install Python dependencies from PyPI and download model weights with `reapmd setup --prefetch-models` (or `python3 src/reapmd/cli.py setup --prefetch-models` from a source checkout).
 
 Source-only supply prevents third-party binary supply and LGPL related-source obligations.
@@ -75,8 +75,8 @@ Use this standard air-gapped procedure for commercial and personal offline machi
 reapmd setup --skip-install --export-models /path/to/reapmd-models.tar.gz
 ```
 
-2. Copy `reapmd-v1.2.2.zip`, `reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
-3. Decompress `reapmd-v1.2.2.zip` on the target machine.
+2. Copy `reapmd-v1.2.3.zip`, `reapmd-models.tar.gz`, and the Python wheel cache to the target machine.
+3. Decompress `reapmd-v1.2.3.zip` on the target machine.
 4. Install Python dependencies from the local wheel cache into `.venv`.
 5. Import the clean offline model bundle:
 
@@ -121,7 +121,7 @@ Operate the release script from the repository root:
 python3 src/package_release.py
 ```
 
-The script checks `LICENSE`, `NOTICE` (with the `Required Notice:` line), and `references/licenses/`. It writes a clean `reapmd-v1.2.2.zip` archive in `./private/release/`.
+The script checks `LICENSE`, `NOTICE` (with the `Required Notice:` line), and `references/licenses/`. It writes a clean `reapmd-v1.2.3.zip` archive in `./private/release/`.
 
 ## PyPI Trusted Publishing
 
