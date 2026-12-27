@@ -143,8 +143,10 @@ uv build
 
 ## SkillsMP Listing
 
-[SkillsMP](https://skillsmp.com) indexes public GitHub repositories that contain a correct `SKILL.md` file and a `LICENSE` file. Continuous integration checks the `SKILL.md` frontmatter on each push.
+[SkillsMP](https://skillsmp.com) automatically finds `SKILL.md` files in public GitHub repositories. It has no manual submission page. Continuous integration checks the `SKILL.md` frontmatter on each push.
 
 1. Keep the repository public with `SKILL.md` and `LICENSE` at the repository root.
 2. Keep the `skillsmp` topic on the GitHub repository for discovery.
-3. After you sign in on `skillsmp.com`, send `https://github.com/jackdojade/reapmd` (or when the repository gets sufficient GitHub stars, automatic indexing adds it).
+3. To manage or refresh the repository on `skillsmp.com`, sign in with GitHub and open **Menu** > **My repositories**.
+
+Personal repositories link automatically when you sign in with GitHub. Each repository gets one free manual refresh each UTC day. Public repositories and topics do not guarantee inclusion or a fixed update schedule.
