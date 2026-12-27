@@ -325,8 +325,120 @@ def normalize_symbols(text: str) -> str:
     return text
 
 
+_MATH_ONLY_IN_TEXT_RE = re.compile(
+    r"\\(?:frac|sum|prod|int|sqrt|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|nu|pi|rho|sigma|tau|phi|psi|omega|"
+    r"leq|leqslant|geq|geqslant|neq|approx|equiv|sim|subset|subseteq|in|notin|cup|cap|times|cdot|pm|mp|to|"
+    r"rightarrow|leftarrow|infty|partial|nabla|forall|exists|mathbb|mathcal|mathrm|mathbf|left|right|S)\b"
+)
+
+
+def _sanitize_text_commands(expr: str) -> str:
+    """Fix math-mode-only tokens and nested `$` inside `\\text{...}` blocks."""
+    out: list[str] = []
+    i = 0
+    n = len(expr)
+    cmd_re = re.compile(r"\\text(?:bf|it|rm|sf|tt)?\s*\{")
+    while i < n:
+        m = cmd_re.search(expr, i)
+        if not m:
+            out.append(expr[i:])
+            break
+        out.append(expr[i : m.start()])
+        cmd_prefix = expr[m.start() : m.end() - 1].rstrip()
+        j = m.end()
+        depth = 1
+        while j < n and depth > 0:
+            if expr[j] == "\\" and j + 1 < n:
+                j += 2
+                continue
+            if expr[j] == "{":
+                depth += 1
+            elif expr[j] == "}":
+                depth -= 1
+            j += 1
+        inner = expr[m.end() : j - 1 if depth == 0 else j]
+        if "$" in inner:
+            # Split inline `$...$` out of `\text{...}` so `$` never appears inside `$$...$$`
+            parts = re.split(r"(?<!\\)\$", inner)
+            rebuilt: list[str] = []
+            for p_idx, part in enumerate(parts):
+                if p_idx % 2 == 0:
+                    if part:
+                        if _MATH_ONLY_IN_TEXT_RE.search(part) or "\\text" in part:
+                            rebuilt.append(part)
+                        else:
+                            safe_part = re.sub(r"(?<!\\)([_^])", r"\\\1", part)
+                            rebuilt.append(f"{cmd_prefix}{{{safe_part}}}")
+                else:
+                    if part.strip():
+                        rebuilt.append(part.strip())
+            out.append(" ".join(rebuilt))
+        elif _MATH_ONLY_IN_TEXT_RE.search(inner):
+            # Unwrap `\text{...}` containing math-only commands to prevent "allowed only in math mode"
+            out.append(inner)
+        else:
+            # Escape bare `_` and `^` in text-mode identifiers (e.g. `\text{null_mean}`)
+            safe_inner = re.sub(r"(?<!\\)([_^])", r"\\\1", inner)
+            out.append(f"{cmd_prefix}{{{safe_inner}}}")
+        i = j
+    return "".join(out)
+
+
+def _balance_latex_delimiters(expr: str) -> str:
+    """Balance `{`/`}`, `\\begin`/`\\end`, and `\\left`/`\\right` in truncated VLM formulas."""
+    # 1. Balance braces (ignoring escaped \{ and \})
+    chars: list[str] = []
+    depth = 0
+    i = 0
+    n = len(expr)
+    while i < n:
+        ch = expr[i]
+        if ch == "\\" and i + 1 < n:
+            chars.append(ch)
+            chars.append(expr[i + 1])
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+            chars.append(ch)
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+                chars.append(ch)
+        else:
+            chars.append(ch)
+        i += 1
+    if depth > 0:
+        chars.append("}" * depth)
+    expr = "".join(chars)
+
+    # 2. Close unclosed \begin{env} environments
+    env_stack: list[str] = []
+    for m in re.finditer(r"\\(begin|end)\s*\{([^}]+)\}", expr):
+        kind, env_name = m.group(1), m.group(2).strip()
+        if kind == "begin":
+            env_stack.append(env_name)
+        elif env_stack and env_stack[-1] == env_name:
+            env_stack.pop()
+    while env_stack:
+        expr = f"{expr} \\end{{{env_stack.pop()}}}"
+
+    # 3. Balance \left and \right with invisible `.` delimiters
+    n_left = len(re.findall(r"\\left\b", expr))
+    n_right = len(re.findall(r"\\right\b", expr))
+    if n_left > n_right:
+        expr = f"{expr} " + " ".join(["\\right."] * (n_left - n_right))
+    elif n_right > n_left:
+        expr = " ".join(["\\left."] * (n_right - n_left)) + f" {expr}"
+
+    return expr
+
+
 def _compact_latex_block(match: re.Match[str]) -> str:
     expr = match.group(1).strip()
+    # Drop degenerate truncated `\begin{array}{cccc...}` VLM repetition loops
+    if re.search(r"\\begin\{array\}\s*\{\s*[clr|]{20,}", expr) and "\\end{array}" not in expr:
+        expr = re.sub(r"\\begin\{array\}\s*\{\s*[clr|]{20,}[\s\S]*$", "", expr).strip()
     # Strip VLM repetition loops of empty \begin{matrix}...\end{matrix} blocks
     expr = re.sub(
         r"(?:\\quad\s*)*\\begin\{matrix\}(?:\s|\\text\s*\{\s*\}|&|\\\\|\\quad|\\,)+\\end\{matrix\}",
@@ -341,11 +453,40 @@ def _compact_latex_block(match: re.Match[str]) -> str:
     expr = re.sub(r"\s*_\s*\{\s*([^}]+?)\s*\}", r"_{\1}", expr)
     expr = re.sub(r"\s*\^\s*\{\s*([^}]+?)\s*\}", r"^{\1}", expr)
     expr = re.sub(r"\\frac\s*\{\s*([^}]+?)\s*\}\s*\{\s*([^}]+?)\s*\}", r"\\frac{\1}{\2}", expr)
+    expr = _sanitize_text_commands(expr)
+    # Remove any stray unescaped `$` remaining inside display math
+    expr = re.sub(r"(?<!\\)\$", "", expr)
     expr = re.sub(r"\s{2,}", " ", expr)
     # Strip trailing empty spacing commands (including `\ ` escaped spaces, trailing `\\`,
     # and any dangling `\` that would escape the closing `$$`)
     expr = re.sub(r"(?:\\quad|\\,|\\;|\\:|\\!|\\\\|\\\s|\\(?=$)|\s)+$", "", expr)
+    if not expr:
+        return ""
+    expr = _balance_latex_delimiters(expr)
+    # Wrap bare `&` alignment tabs outside explicit environments in `\begin{aligned}...\end{aligned}`
+    no_env = re.sub(r"\\begin\{([^}]+)\}[\s\S]*?\\end\{\1\}", "", expr)
+    if re.search(r"(?<!\\)&", no_env):
+        expr = f"\\begin{{aligned}} {expr} \\end{{aligned}}"
     return f"$${expr}$$"
+
+
+def _unescape_markdown_entities(text: str) -> str:
+    """Unescape HTML entities (`&gt;`, `&amp;`, safe `&lt;`) outside fenced code blocks."""
+    out_lines: list[str] = []
+    in_fence = False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("```") or s.startswith("~~~"):
+            # Toggle only for multi-line fence delimiters, not single-line inline ```code```
+            if len(s) == 3 or not (s.endswith("```") or s.endswith("~~~")):
+                in_fence = not in_fence
+            out_lines.append(line)
+            continue
+        if not in_fence and "&" in line:
+            line = line.replace("&gt;", ">").replace("&amp;", "&")
+            line = re.sub(r"&lt;(?![A-Za-z/!])", "<", line)
+        out_lines.append(line)
+    return "\n".join(out_lines)
 
 
 def _normalize_hf_key(line: str) -> str:
@@ -996,6 +1137,7 @@ def format_llm_markdown(
     boilerplate_images_omitted: int = 0,
 ) -> tuple[str, dict[str, int]]:
     text = normalize_symbols(raw_md)
+    text = _unescape_markdown_entities(text)
     text = re.sub(r"\$\$([\s\S]+?)\$\$", _compact_latex_block, text)
 
     pic_iter = iter(picture_links)
