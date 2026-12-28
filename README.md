@@ -32,7 +32,7 @@ The Markdown output includes YAML frontmatter, a line-indexed `toc`, LaTeX equat
 ---
 source_pdf: "example.pdf"
 source_sha256: "e3b0c442..."
-converter: "reapmd/1.2.3"
+converter: "reapmd/1.2.4"
 title: "Filter Design Note"
 pages: 12
 tables: 3
@@ -128,7 +128,7 @@ For Claude Code plugins, add the marketplace and install the plugin from GitHub:
 /plugin install reapmd@reapmd
 ```
 
-You can also get the `reapmd-v1.2.3.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
+You can also get the `reapmd-v1.2.4.zip` archive and its `SHA-256` file from [GitHub Releases](https://github.com/jackdojade/reapmd/releases).
 
 Use the installed `reapmd` package commands when possible. Without installation, use `python3 src/reapmd/cli.py` as an alternative to `reapmd`:
 
@@ -182,5 +182,5 @@ Key third-party components (complete list in [NOTICE](./NOTICE)):
 - **Weak-copyleft packages (file-level)**: `certifi` (MPL-2.0) and `tqdm` (MIT and MPL-2.0).
 - **Weak-copyleft native or vendored libraries**: `opencv-python-headless` (FFmpeg LGPL-2.1+, plus Intel IPP ICV on x86/x86_64 wheels), `shapely` (GEOS LGPL-2.1), `scipy` (`libquadmath` LGPL-2.1+ and `GCC-exception-3.1`), `lxml` (static `libiconv` LGPL-2.1 and two unlicensed `isoschematron` XSL files in official wheels), and `setuptools` (`setuptools/_vendor/autocommand` LGPL-3.0 and `setuptools/config/_validate_pyproject` MPL-2.0).
 
-- **Offline ML models**: `docling-layout-heron` (Apache-2.0), `docling-models` / TableFormer (CDLA-Permissive-2.0), `CodeFormulaV2` (CDLA-Permissive-2.0), `DocumentFigureClassifier-v2.0` (Apache-2.0), and `RapidOCR` / `PaddleOCR` weights (Apache-2.0). Proprietary third-party fonts are not included.
+- **Offline ML models**: `docling-layout-heron` (Apache-2.0), `docling-models` / TableFormer (CDLA-Permissive-2.0), `CodeFormulaV2` (CDLA-Permissive-2.0), `DocumentFigureClassifier-v2.5` (MIT, base Apache-2.0) / `v2.0` (Apache-2.0), and `RapidOCR` / `PaddleOCR` weights (Apache-2.0). Proprietary third-party fonts are not included.
 - **Fonts**: `Plus Jakarta Sans` (SIL Open Font License 1.1, `OFL-1.1`, full text in [references/licenses/OFL-1.1.txt](./references/licenses/OFL-1.1.txt)) for the `reapmd` logo and visual materials.

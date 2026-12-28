@@ -19,11 +19,11 @@ from pathlib import Path
 
 from reapmd.runtime import (
     PROPRIETARY_FONT_EXTS,
-    REQUIRED_MODEL_SUBDIRS,
     check_models_complete,
     detect_repo_root,
     find_docling_models,
     find_docling_python,
+    resolve_required_model_subdirs,
 )
 
 WORKSPACE_DIRS = ("private/input", "private/output", "src", "private/release")
@@ -234,8 +234,10 @@ def export_models_archive(
     if rapid_licenses_bytes is not None:
         license_blobs["RAPIDOCR_MODEL_LICENSES.md"] = rapid_licenses_bytes
 
+    required_subdirs = resolve_required_model_subdirs(models_dir)
+
     with tarfile.open(archive_path, "w:gz") as tf:
-        for subdir_name in REQUIRED_MODEL_SUBDIRS:
+        for subdir_name in required_subdirs:
             subdir = models_dir / subdir_name
             if not subdir.is_dir():
                 raise FileNotFoundError(f"Mandatory model directory is missing: {subdir}")
@@ -251,7 +253,7 @@ def export_models_archive(
     with tarfile.open(archive_path, "r:gz") as tf:
         names = tf.getnames()
     bad_entries = [n for n in names if _is_excluded_model_member(n)]
-    allowed_top_dirs = set(REQUIRED_MODEL_SUBDIRS) | {"LICENSES"}
+    allowed_top_dirs = set(required_subdirs) | {"LICENSES"}
     unexpected_top_dirs = sorted(
         {
             parts[1]

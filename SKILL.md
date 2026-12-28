@@ -11,7 +11,7 @@ compatibility: >-
   for offline models. Works on macOS, Linux, and Windows.
 metadata:
   author: Viktar Hryhoryeu
-  version: "1.2.3"
+  version: "1.2.4"
   homepage: https://reapmd.jackdojade.top
   repository: https://github.com/jackdojade/reapmd
 ---

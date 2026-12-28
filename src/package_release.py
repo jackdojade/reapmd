@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VERSION = "1.2.3"
+DEFAULT_VERSION = "1.2.4"
 
 INCLUDE_FILES = (
     "LICENSE",

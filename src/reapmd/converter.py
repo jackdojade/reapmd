@@ -48,11 +48,12 @@ from docling.datamodel.pipeline_options import (
 )
 from docling.document_converter import DocumentConverter, PdfFormatOption
 
-CONVERTER_VERSION = "reapmd/1.2.3"
+from reapmd.runtime import find_figure_classifier_dir
+
+CONVERTER_VERSION = "reapmd/1.2.4"
 PAGE_TOKEN = "<!-- REAPMD_PAGE_BREAK -->"
 
-# Boilerplate figure classification thresholds (docling-project--DocumentFigureClassifier-v2.0)
-_FIGURE_CLASSIFIER_DIRNAME = "docling-project--DocumentFigureClassifier-v2.0"
+# Boilerplate figure classification thresholds (docling-project--DocumentFigureClassifier-v2.*)
 _HF_BAND_RATIO = 0.14
 _ALWAYS_BOILERPLATE_THRESHOLDS: dict[str, float] = {
     "logo": 0.65,
@@ -888,11 +889,11 @@ def _empty_gpu_cache(torch_mod: Any, run_device: str) -> None:
 
 
 def _load_figure_classifier(models_dir: Path, device: str = "auto") -> dict[str, Any] | None:
-    """Lazily load cached DocumentFigureClassifier-v2.0 for offline boilerplate detection."""
-    cls_dir = models_dir / _FIGURE_CLASSIFIER_DIRNAME
-    if not cls_dir.is_dir():
+    """Lazily load cached DocumentFigureClassifier for offline boilerplate detection."""
+    cls_dir = find_figure_classifier_dir(models_dir)
+    if cls_dir is None:
         _log(
-            f"Figure classifier not found at {cls_dir}; "
+            f"Figure classifier not found under {models_dir}; "
             "falling back to spatial and section boilerplate rules."
         )
         return None
@@ -914,7 +915,7 @@ def _load_figure_classifier(models_dir: Path, device: str = "auto") -> dict[str,
                 run_device = "cpu"
                 model = model.to(device="cpu", dtype=torch.float32)
         id2label = {int(k): str(v) for k, v in model.config.id2label.items()}
-        _log(f"Loaded figure classifier ({_FIGURE_CLASSIFIER_DIRNAME}) on {run_device}")
+        _log(f"Loaded figure classifier ({cls_dir.name}) on {run_device}")
         return {
             "processor": processor,
             "model": model,
@@ -941,7 +942,7 @@ def _classify_figure_batch(
     classifier: dict[str, Any] | None,
     batch_size: int = 16,
 ) -> list[tuple[str | None, float]]:
-    """Classify PIL crops in batches using the offline DocumentFigureClassifier-v2.0."""
+    """Classify PIL crops in batches using the offline DocumentFigureClassifier."""
     if not pil_images or classifier is None:
         return [(None, 0.0)] * len(pil_images)
 

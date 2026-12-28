@@ -172,5 +172,34 @@ class TestPrefetchModels(unittest.TestCase):
                 self.assertEqual(cmd[3], str(tricky_dir))
 
 
+class TestExportModelsArchive(unittest.TestCase):
+    def test_exports_v2_5_figure_classifier_and_excludes_extra_dirs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            models = root / "models"
+            for rel in (
+                "docling-project--docling-layout-heron/model.safetensors",
+                "docling-project--docling-models/model_artifacts/tableformer/accurate/tableformer_accurate.safetensors",
+                "docling-project--CodeFormulaV2/model.safetensors",
+                "docling-project--DocumentFigureClassifier-v2.5/model.safetensors",
+                "docling-project--docling-form-field-classifier/model.safetensors",
+                "RapidOcr/det.onnx",
+                "RapidOcr/fonts/FZYTK.TTF",
+            ):
+                p = models / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"weights")
+
+            archive = root / "out" / "models.tar.gz"
+            setup_env.export_models_archive(models, archive, py_exe=None, repo_root=SRC_DIR.parent)
+
+            with tarfile.open(archive, "r:gz") as tf:
+                names = set(tf.getnames())
+            self.assertIn("models/docling-project--DocumentFigureClassifier-v2.5/model.safetensors", names)
+            self.assertNotIn("models/docling-project--docling-form-field-classifier/model.safetensors", names)
+            self.assertFalse(any("FZYTK.TTF" in n for n in names))
+            self.assertIn("models/LICENSES/MODEL_NOTICES.md", names)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -15,7 +15,7 @@ Full verbatim texts for `Apache-2.0.txt` and `CDLA-Permissive-2.0.txt` are inclu
 | `docling-project--docling-layout-heron` | `https://huggingface.co/docling-project/docling-layout-heron` (RTDetrV2) | IBM Corp. / Docling Project | Apache-2.0 |
 | `docling-project--docling-models` | `https://huggingface.co/docling-project/docling-models` (TableFormer) | IBM Corp. / Docling Project | CDLA-Permissive-2.0 |
 | `docling-project--CodeFormulaV2` | `https://huggingface.co/docling-project/CodeFormulaV2` (Idefics3 / SmolDocling family) | IBM Corp. / Docling Project | CDLA-Permissive-2.0 |
-| `docling-project--DocumentFigureClassifier-v2.0` | `https://huggingface.co/docling-project/DocumentFigureClassifier-v2.0` (base: `google/efficientnet-b0`) | IBM Corp. / Docling Project (base: Google) | Apache-2.0 |
+| `docling-project--DocumentFigureClassifier-v2.5` (or `v2.0`) | `https://huggingface.co/docling-project/DocumentFigureClassifier-v2.5` / `DocumentFigureClassifier-v2.0` (base: `google/efficientnet-b0`) | IBM Corp. / Docling Project (base: Google) | MIT (`v2.5`) / Apache-2.0 (`v2.0` & base) |
 | `RapidOcr` | `https://modelscope.cn/models/RapidAI/RapidOCR` / PaddleOCR (`PP-OCRv4`, `PP-OCRv6`, `ch_ppocr_mobile_v2.0_cls`) | PaddlePaddle Authors / RapidAI | Apache-2.0 |
 
 ## Apache-2.0 §4(b) Conversion Notice (RapidOCR / PaddleOCR Weights)

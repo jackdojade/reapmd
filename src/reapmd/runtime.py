@@ -6,16 +6,20 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+FIGURE_CLASSIFIER_PREFIX = "docling-project--DocumentFigureClassifier-"
+DEFAULT_FIGURE_CLASSIFIER_DIRNAME = "docling-project--DocumentFigureClassifier-v2.5"
+
 REQUIRED_MODEL_SUBDIRS = (
     "docling-project--docling-layout-heron",
     "docling-project--docling-models",
     "docling-project--CodeFormulaV2",
-    "docling-project--DocumentFigureClassifier-v2.0",
+    DEFAULT_FIGURE_CLASSIFIER_DIRNAME,
     "RapidOcr",
 )
 
@@ -28,8 +32,43 @@ _REQUIRED_STATIC_MODEL_FILES = (
         "docling-project--docling-models/model_artifacts/tableformer/accurate/tableformer_accurate.pt",
     ),
     ("docling-project--CodeFormulaV2/model.safetensors",),
-    ("docling-project--DocumentFigureClassifier-v2.0/model.safetensors",),
 )
+
+
+def _figure_classifier_version_key(dirname: str) -> tuple[tuple[int, ...], str]:
+    """Return a sortable key preferring higher semantic versions (e.g. v2.5 > v2.0)."""
+    suffix = dirname[len(FIGURE_CLASSIFIER_PREFIX) :]
+    nums = tuple(int(part) for part in re.findall(r"\d+", suffix))
+    return (nums, dirname)
+
+
+def find_figure_classifier_dir(models_dir: Path | None) -> Path | None:
+    """Locate the highest-version cached DocumentFigureClassifier-* directory with weights."""
+    if models_dir is None or not models_dir.is_dir():
+        return None
+    candidates: list[Path] = []
+    for entry in models_dir.iterdir():
+        if not entry.is_dir() or not entry.name.startswith(FIGURE_CLASSIFIER_PREFIX):
+            continue
+        if any(
+            (entry / weight_name).is_file() and (entry / weight_name).stat().st_size > 0
+            for weight_name in ("model.safetensors", "pytorch_model.bin")
+        ):
+            candidates.append(entry)
+    if not candidates:
+        return None
+    candidates.sort(key=lambda p: _figure_classifier_version_key(p.name), reverse=True)
+    return candidates[0]
+
+
+def resolve_required_model_subdirs(models_dir: Path | None) -> list[str]:
+    """Return the 5 required model subdirs, matching the cached DocumentFigureClassifier version."""
+    fig_dir = find_figure_classifier_dir(models_dir)
+    fig_name = fig_dir.name if fig_dir is not None else DEFAULT_FIGURE_CLASSIFIER_DIRNAME
+    return [
+        fig_name if name.startswith(FIGURE_CLASSIFIER_PREFIX) else name
+        for name in REQUIRED_MODEL_SUBDIRS
+    ]
 
 
 def detect_repo_root(start: Path | None = None) -> Path | None:
@@ -131,13 +170,15 @@ def find_python_with_module(
                 return candidate
 
     seen: set[Path] = set()
-    for candidate in _uv_tool_python_candidates(uv_tool_hint):
-        resolved = candidate.expanduser()
-        if resolved in seen:
-            continue
-        seen.add(resolved)
-        if _can_import_in_python(resolved, module_name):
-            return resolved
+    tool_hints = (uv_tool_hint,) if uv_tool_hint != "docling" else ("reapmd", "docling")
+    for hint in tool_hints:
+        for candidate in _uv_tool_python_candidates(hint):
+            resolved = candidate.expanduser()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            if _can_import_in_python(resolved, module_name):
+                return resolved
 
     return None
 
@@ -274,6 +315,9 @@ def check_models_complete(
     for alternatives in _REQUIRED_STATIC_MODEL_FILES:
         if not any((models_dir / rel).is_file() and (models_dir / rel).stat().st_size > 0 for rel in alternatives):
             missing.append(alternatives[0])
+
+    if find_figure_classifier_dir(models_dir) is None:
+        missing.append(f"{DEFAULT_FIGURE_CLASSIFIER_DIRNAME}/model.safetensors")
 
     missing.extend(_check_rapidocr_artifacts(models_dir, py_exe))
     return len(missing) == 0, missing
